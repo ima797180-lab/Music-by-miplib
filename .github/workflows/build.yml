@@ -103,9 +103,9 @@ jobs:
           for p in files:
               s = p.read_text()
               if p.suffix == ".kts":
-                  s, n = re.subn(r'compileSdk\\s*=\\s*\\d+', 'compileSdk = 36', s)
+                  s, n = re.subn(r'compileSdk\s*=\s*\d+', 'compileSdk = 36', s)
               else:
-                  s, n = re.subn(r'compileSdk\\s+\\d+', 'compileSdk 36', s)
+                  s, n = re.subn(r'compileSdk\s+\d+', 'compileSdk 36', s)
               if n == 0:
                   raise SystemExit(f"Не удалось найти compileSdk в {p}")
               p.write_text(s)
