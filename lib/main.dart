@@ -1,60 +1,522 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:ui' show ImageFilter;
+import 'dart:ui';
+
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
-import 'package:just_audio/just_audio.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:path_provider/path_provider.dart';
+import 'package:just_audio/just_audio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:video_player/video_player.dart';
 
-void main()=>runApp(const MyWave());
-class MyWave extends StatelessWidget{const MyWave({super.key});@override Widget build(BuildContext c)=>MaterialApp(debugShowCheckedModeBanner:false,theme:ThemeData.dark(useMaterial3:true).copyWith(scaffoldBackgroundColor:const Color(0xff08090b)),home:const WaveHome());}
-class Track{
- final String title,artist,art,preview;
- Track(this.title,this.artist,this.art,this.preview);
- factory Track.api(Map<String,dynamic> j)=>Track(j['trackName']?.toString()??'Без названия',j['artistName']?.toString()??'Неизвестный исполнитель',j['artworkUrl100']?.toString()??'',j['previewUrl']?.toString()??'');
- factory Track.fromString(String s){final j=jsonDecode(s);return Track(j['title'],j['artist'],j['art'],j['preview']);}
- String encode()=>jsonEncode({'title':title,'artist':artist,'art':art,'preview':preview});
+void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  runApp(const MyWaveApp());
 }
-class WaveHome extends StatefulWidget{const WaveHome({super.key});@override State<WaveHome> createState()=>_WaveHomeState();}
-class _WaveHomeState extends State<WaveHome>{
- final audio=AudioPlayer(),picker=ImagePicker(),search=TextEditingController();
- List<Track> results=[],recent=[],saved=[];Track? current;VideoPlayerController? video;
- int tab=0;bool loading=false,playing=false;String error='',username='Мой профиль',wallpaper='';double opacity=.13;
- @override void initState(){super.initState();load();audio.playerStateStream.listen((s){if(mounted)setState(()=>playing=s.playing);});}
- Future<void> load()async{final p=await SharedPreferences.getInstance();recent=(p.getStringList('recent')??[]).map(Track.fromString).toList();saved=(p.getStringList('saved')??[]).map(Track.fromString).toList();username=p.getString('username')??username;opacity=p.getDouble('opacity')??opacity;wallpaper=p.getString('wallpaper')??'';if(wallpaper.isNotEmpty&&File(wallpaper).existsSync())await setWallpaper(wallpaper,false);if(mounted)setState((){});}
- Future<void> persist()async{final p=await SharedPreferences.getInstance();await p.setStringList('recent',recent.map((t)=>t.encode()).toList());await p.setStringList('saved',saved.map((t)=>t.encode()).toList());}
- Future<void> find(String q) async {
-  if (q.trim().isEmpty) { return; }FocusScope.of(context).unfocus();setState(() { loading = true; error = ''; tab = 0; });try{final u=Uri.https('itunes.apple.com','/search',{'term':q,'entity':'song','limit':'35','media':'music'});final r=await http.get(u).timeout(const Duration(seconds:18));if(r.statusCode!=200)throw Exception();final j=jsonDecode(r.body);final list=(j['results'] as List).map((e)=>Track.api(e)).where((t)=>t.preview.isNotEmpty).toList();setState(() { results = list; error = list.isEmpty ? 'Ничего не найдено' : ''; });}catch(_){setState(()=>error='Ошибка подключения. Проверь интернет.');}finally{if(mounted)setState(()=>loading=false);}}
- Future<void> play(Track t)async{try{if(current?.preview==t.preview&&audio.playing){await audio.pause();}else{setState(()=>current=t);await audio.setUrl(t.preview);await audio.play();recent.removeWhere((x)=>x.preview==t.preview);recent.insert(0,t);if(recent.length>40)recent=recent.take(40).toList();await persist();}}catch(_){if(mounted)setState(()=>error='Не удалось воспроизвести трек.');}if(mounted)setState(()=>playing=audio.playing);}
- bool isSaved(Track t)=>saved.any((x)=>x.preview==t.preview);
- Future<void> toggleSave(Track t)async{setState(()=>isSaved(t)?saved.removeWhere((x)=>x.preview==t.preview):saved.insert(0,t));await persist();}
- Future<void> setWallpaper(String path,[bool persist=true])async{try{final c=VideoPlayerController.file(File(path));await c.initialize();await c.setLooping(true);await c.setVolume(0);await c.play();final old=video;if(!mounted){await c.dispose();return;}setState(() { video = c; wallpaper = path; });await old?.dispose();if(persist){final p=await SharedPreferences.getInstance();await p.setString('wallpaper',path);}}catch(_){if(mounted)setState(()=>error='Не удалось открыть видео.');}}
- Future<void> chooseVideo()async{final x=await picker.pickVideo(source:ImageSource.gallery,maxDuration:const Duration(minutes:3));if(x==null)return;final d=await getApplicationDocumentsDirectory();final ext=x.name.contains('.')?x.name.substring(x.name.lastIndexOf('.')):'.mp4';final f=await File('${d.path}/wave_wallpaper$ext').writeAsBytes(await File(x.path).readAsBytes());await setWallpaper(f.path);}
- Future<void> clearVideo()async{final p=await SharedPreferences.getInstance();await p.remove('wallpaper');await video?.dispose();if(mounted)setState(() { video = null; wallpaper = ''; });}
- Future<void> editName()async{final c=TextEditingController(text:username);final v=await showDialog<String>(context:context,builder:(x)=>AlertDialog(backgroundColor:const Color(0xff202228),title:const Text('Имя профиля'),content:TextField(controller:c,maxLength:24),actions:[TextButton(onPressed:()=>Navigator.pop(x),child:const Text('Отмена')),TextButton(onPressed:()=>Navigator.pop(x,c.text.trim()),child:const Text('Сохранить'))]));if(v!=null&&v.isNotEmpty){final p=await SharedPreferences.getInstance();await p.setString('username',v);setState(()=>username=v);}c.dispose();}
- @override void dispose(){search.dispose();audio.dispose();video?.dispose();super.dispose();}
- @override Widget build(BuildContext c)=>Scaffold(extendBody:true,body:Stack(children:[
- Positioned.fill(child:video!=null&&video!.value.isInitialized?FittedBox(fit:BoxFit.cover,child:SizedBox(width:video!.value.size.width,height:video!.value.size.height,child:VideoPlayer(video!))):Container(decoration:const BoxDecoration(gradient:LinearGradient(colors:[Color(0xff171c24),Color(0xff08090b),Color(0xff090a0d)],begin:Alignment.topLeft,end:Alignment.bottomRight)))),
- Positioned.fill(child:Container(color:Colors.black.withValues(alpha: video == null ? .12 : .53))),
- SafeArea(child:Column(children:[Expanded(child:IndexedStack(index:tab,children:[home(),savedPage(),profilePage(),customPage()])),if(current!=null)miniPlayer(),navigation()]))
- ]));
- Widget home()=>Column(children:[
- Padding(padding:const EdgeInsets.fromLTRB(22,18,22,12),child:Row(children:[const Text('MY WAVE',style:TextStyle(fontSize:24,fontWeight:FontWeight.w700,letterSpacing:2)),const Spacer(),const Text('YOUR SOUND',style:TextStyle(fontSize:10,letterSpacing:2,color:Colors.white54))])),
- Padding(padding:const EdgeInsets.symmetric(horizontal:18,vertical:8),child:glass(child:TextField(controller:search,textInputAction:TextInputAction.search,onSubmitted:find,decoration:InputDecoration(border:InputBorder.none,hintText:'Трек или исполнитель',prefixIcon:const Icon(Icons.search),suffixIcon:IconButton(onPressed:()=>find(search.text),icon:const Icon(Icons.arrow_forward)))))),
- Expanded(child:loading?const Center(child:CircularProgressIndicator()):error.isNotEmpty?Center(child:Text(error)):results.isNotEmpty?trackList(results,'Результаты поиска'):recent.isNotEmpty?trackList(recent,'Недавно прослушано'):empty(Icons.graphic_eq,'Найди свою музыку','Введи название трека или исполнителя'))
- ]);
- Widget savedPage()=>Column(children:[header('Сохранённое','ТВОЯ КОЛЛЕКЦИЯ'),Expanded(child:saved.isEmpty?empty(Icons.bookmark_border,'Здесь будут любимые треки','Добавляй треки закладкой'):trackList(saved,'Сохранённые треки'))]);
- Widget profilePage()=>Column(children:[header('Профиль','ЛИЧНОЕ ПРОСТРАНСТВО'),const SizedBox(height:25),Container(width:90,height:90,decoration:BoxDecoration(shape:BoxShape.circle,color:Colors.white12,border:Border.all(color:Colors.white24)),child:const Icon(Icons.person,size:46)),const SizedBox(height:14),Text(username,style:const TextStyle(fontSize:21,fontWeight:FontWeight.w600)),TextButton.icon(onPressed:editName,icon:const Icon(Icons.edit,size:16),label:const Text('Изменить имя')),const SizedBox(height:20),Padding(padding:const EdgeInsets.symmetric(horizontal:18),child:glass(child:Column(children:[stat(Icons.headphones,'Прослушано треков',recent.length.toString()),const Divider(height:1,color:Colors.white12),stat(Icons.bookmark,'В сохранённом',saved.length.toString())])))]);
- Widget customPage()=>Column(children:[header('Кастомизация','СОЗДАЙ СВОЙ СТИЛЬ'),Padding(padding:const EdgeInsets.symmetric(horizontal:18),child:glass(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[const Padding(padding:EdgeInsets.fromLTRB(16,16,16,8),child:Text('Живые обои',style:TextStyle(fontSize:16,fontWeight:FontWeight.w600))),const Padding(padding:EdgeInsets.fromLTRB(16,0,16,12),child:Text('Выбери видео из галереи — оно будет двигаться на фоне приложения.',style:TextStyle(fontSize:12,color:Colors.white60))),if(wallpaper.isNotEmpty)Padding(padding:const EdgeInsets.symmetric(horizontal:16),child:Row(children:[const Icon(Icons.check_circle,size:17),const SizedBox(width:8),const Expanded(child:Text('Видео установлено')),TextButton(onPressed:clearVideo,child:const Text('Убрать'))])),Padding(padding:const EdgeInsets.fromLTRB(12,0,12,12),child:SizedBox(width:double.infinity,child:OutlinedButton.icon(onPressed:chooseVideo,icon:const Icon(Icons.video_library),label:const Text('Выбрать видео из галереи'))))]))),const SizedBox(height:14),Padding(padding:const EdgeInsets.symmetric(horizontal:18),child:glass(child:Column(children:[const Padding(padding:EdgeInsets.only(top:14),child:Text('Прозрачность стекла')),Slider(value:opacity,min:.05,max:.35,onChanged:(v)async{setState(()=>opacity=v);final p=await SharedPreferences.getInstance();await p.setDouble('opacity',v);})]))),const SizedBox(height:14),Padding(padding:const EdgeInsets.symmetric(horizontal:18),child:glass(child:ListTile(leading:const Icon(Icons.restart_alt),title:const Text('Сбросить фон'),onTap:clearVideo)))]);
- Widget header(String title,String sub)=>Padding(padding:const EdgeInsets.fromLTRB(22,22,22,18),child:Row(children:[Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(title,style:const TextStyle(fontSize:25,fontWeight:FontWeight.w600)),const SizedBox(height:5),Text(sub,style:const TextStyle(fontSize:9,letterSpacing:2,color:Colors.white54))])),const Icon(Icons.graphic_eq,size:23)]));
- Widget trackList(List<Track> list,String title)=>Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Padding(padding:const EdgeInsets.fromLTRB(22,10,22,12),child:Text(title,style:const TextStyle(fontSize:18,fontWeight:FontWeight.w600))),Expanded(child:ListView.separated(padding:const EdgeInsets.fromLTRB(14,0,14,12),itemCount:list.length,separatorBuilder:(_,__)=>const SizedBox(height:7),itemBuilder:(c,i){final t=list[i];final active=current?.preview==t.preview;return glass(child:ListTile(dense:true,contentPadding:const EdgeInsets.symmetric(horizontal:11,vertical:3),leading:ClipRRect(borderRadius:BorderRadius.circular(9),child:t.art.isEmpty?const SizedBox(width:46,height:46,child:Icon(Icons.music_note)):Image.network(t.art.replaceFirst('100x100','200x200'),width:46,height:46,fit:BoxFit.cover,errorBuilder:(_,__,___)=>const SizedBox(width:46,height:46,child:Icon(Icons.music_note)))),title:Text(t.title,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:13)),subtitle:Text(t.artist,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:11,color:Colors.white60)),trailing:SizedBox(width:82,child:Row(mainAxisAlignment:MainAxisAlignment.end,children:[IconButton(visualDensity:VisualDensity.compact,onPressed:()=>toggleSave(t),icon:Icon(isSaved(t)?Icons.bookmark:Icons.bookmark_border,size:20)),IconButton(visualDensity:VisualDensity.compact,onPressed:()=>play(t),icon:Icon(active&&playing?Icons.pause_circle_filled:Icons.play_circle_fill,size:29))]))));}))]);
- Widget empty(IconData i,String title,String hint)=>Center(child:Column(mainAxisSize:MainAxisSize.min,children:[Icon(i,size:48,color:Colors.white38),const SizedBox(height:14),Text(title,style:const TextStyle(fontSize:16)),const SizedBox(height:6),Text(hint,style:const TextStyle(fontSize:12,color:Colors.white60))]));
- Widget miniPlayer()=>Padding(padding:const EdgeInsets.fromLTRB(12,6,12,9),child:glass(child:Row(children:[const Icon(Icons.album,size:35),const SizedBox(width:10),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisSize:MainAxisSize.min,children:[Text(current!.title,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:12,fontWeight:FontWeight.w600)),Text(current!.artist,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:10,color:Colors.white60))])),IconButton(onPressed:()=>toggleSave(current!),icon:Icon(isSaved(current!)?Icons.bookmark:Icons.bookmark_border)),IconButton(onPressed:()async{if(audio.playing){await audio.pause();}else{await audio.play();}},icon:Icon(playing?Icons.pause:Icons.play_arrow))])));
- Widget navigation()=>Padding(padding:const EdgeInsets.fromLTRB(12,0,12,8),child:ClipRRect(borderRadius:BorderRadius.circular(24),child:BackdropFilter(filter:ImageFilter.blur(sigmaX:24,sigmaY:24),child:Container(decoration:BoxDecoration(color:Colors.black.withValues(alpha: .58),borderRadius:BorderRadius.circular(24),border:Border.all(color:Colors.white24)),padding:const EdgeInsets.symmetric(horizontal:5,vertical:6),child:Row(children:[nav(0,Icons.search,'Главная'),nav(1,Icons.bookmark,'Сохранено'),nav(2,Icons.person_outline,'Профиль'),nav(3,Icons.tune,'Стиль')])))));
- Widget nav(int i,IconData icon,String label)=>Expanded(child:GestureDetector(behavior:HitTestBehavior.opaque,onTap:()=>setState(()=>tab=i),child:AnimatedContainer(duration:const Duration(milliseconds:180),padding:const EdgeInsets.symmetric(vertical:7),decoration:BoxDecoration(color:tab==i?Colors.white.withValues(alpha: .13):Colors.transparent,borderRadius:BorderRadius.circular(17)),child:Column(mainAxisSize:MainAxisSize.min,children:[Icon(icon,size:20,color:tab==i?Colors.white:Colors.white60),const SizedBox(height:3),Text(label,maxLines:1,style:TextStyle(fontSize:9,color:tab==i?Colors.white:Colors.white60))]))));
- Widget stat(IconData i,String label,String value)=>Padding(padding:const EdgeInsets.symmetric(horizontal:15,vertical:14),child:Row(children:[Icon(i,size:19),const SizedBox(width:12),Expanded(child:Text(label,style:const TextStyle(fontSize:13))),Text(value,style:const TextStyle(color:Colors.white60))]));
- Widget glass({required Widget child})=>ClipRRect(borderRadius:BorderRadius.circular(19),child:BackdropFilter(filter:ImageFilter.blur(sigmaX:18,sigmaY:18),child:Container(decoration:BoxDecoration(color:Colors.white.withValues(alpha: opacity),borderRadius:BorderRadius.circular(19),border:Border.all(color:Colors.white.withValues(alpha: .17)),boxShadow:[BoxShadow(color:Colors.black26,blurRadius:22,offset:const Offset(0,8))]),child:child)));
+
+const accent = Color(0xFFB7A7FF);
+const background = Color(0xFF08090C);
+
+class Track {
+  const Track({required this.id, required this.title, required this.artist, required this.artwork, required this.preview});
+  final int id;
+  final String title;
+  final String artist;
+  final String artwork;
+  final String preview;
+
+  factory Track.fromJson(Map<String, dynamic> json) => Track(
+    id: (json['trackId'] as num?)?.toInt() ?? 0,
+    title: (json['trackName'] ?? 'Без названия').toString(),
+    artist: (json['artistName'] ?? 'Неизвестный исполнитель').toString(),
+    artwork: (json['artworkUrl100'] ?? '').toString().replaceAll('100x100bb', '500x500bb'),
+    preview: (json['previewUrl'] ?? '').toString(),
+  );
+
+  Map<String, dynamic> toJson() => {
+    'trackId': id, 'trackName': title, 'artistName': artist,
+    'artworkUrl100': artwork, 'previewUrl': preview,
+  };
+}
+
+class MyWaveApp extends StatelessWidget {
+  const MyWaveApp({super.key});
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    debugShowCheckedModeBanner: false,
+    title: 'My Wave',
+    theme: ThemeData(
+      brightness: Brightness.dark,
+      scaffoldBackgroundColor: background,
+      colorScheme: ColorScheme.fromSeed(seedColor: accent, brightness: Brightness.dark),
+      useMaterial3: true,
+    ),
+    home: const WaveHome(),
+  );
+}
+
+class WaveHome extends StatefulWidget {
+  const WaveHome({super.key});
+  @override
+  State<WaveHome> createState() => _WaveHomeState();
+}
+
+class _WaveHomeState extends State<WaveHome> {
+  final search = TextEditingController();
+  final audio = AudioPlayer();
+  final picker = ImagePicker();
+
+  List<Track> results = [];
+  List<Track> saved = [];
+  Track? current;
+  VideoPlayerController? video;
+  String wallpaperPath = '';
+  String profileName = 'Мой профиль';
+  String message = '';
+  bool loading = false;
+  bool playing = false;
+  int tab = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    audio.playerStateStream.listen((state) {
+      if (mounted) setState(() => playing = state.playing);
+    });
+    _load();
+  }
+
+  Future<void> _load() async {
+    final prefs = await SharedPreferences.getInstance();
+    try {
+      final raw = jsonDecode(prefs.getString('saved_tracks') ?? '[]') as List;
+      saved = raw.map((e) => Track.fromJson(Map<String, dynamic>.from(e as Map))).toList();
+    } catch (_) {
+      saved = [];
+    }
+    profileName = prefs.getString('profile_name') ?? 'Мой профиль';
+    wallpaperPath = prefs.getString('wallpaper_video') ?? '';
+    if (wallpaperPath.isNotEmpty && File(wallpaperPath).existsSync()) {
+      await _setWallpaper(wallpaperPath, save: false);
+    }
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _search(String query) async {
+    final term = query.trim();
+    if (term.isEmpty) return;
+    FocusScope.of(context).unfocus();
+    setState(() { loading = true; message = ''; tab = 0; });
+    try {
+      final uri = Uri.https('itunes.apple.com', '/search', {
+        'term': term, 'entity': 'song', 'limit': '35', 'media': 'music',
+      });
+      final response = await http.get(uri).timeout(const Duration(seconds: 20));
+      if (response.statusCode != 200) throw Exception('Search failed');
+      final json = jsonDecode(response.body) as Map<String, dynamic>;
+      final tracks = (json['results'] as List? ?? [])
+          .map((e) => Track.fromJson(Map<String, dynamic>.from(e as Map)))
+          .where((e) => e.preview.isNotEmpty).toList();
+      if (!mounted) return;
+      setState(() {
+        results = tracks;
+        if (tracks.isEmpty) message = 'Ничего не найдено. Попробуй другой запрос.';
+      });
+    } catch (_) {
+      if (mounted) setState(() => message = 'Не удалось загрузить музыку. Проверь интернет.');
+    } finally {
+      if (mounted) setState(() => loading = false);
+    }
+  }
+
+  Future<void> _play(Track track) async {
+    try {
+      if (current?.id == track.id && playing) {
+        await audio.pause();
+        return;
+      }
+      setState(() { current = track; message = ''; });
+      await audio.setUrl(track.preview);
+      await audio.play();
+    } catch (_) {
+      if (mounted) setState(() => message = 'Не удалось воспроизвести этот фрагмент.');
+    }
+  }
+
+  Future<void> _toggleSaved(Track track) async {
+    setState(() {
+      if (saved.any((e) => e.id == track.id)) {
+        saved.removeWhere((e) => e.id == track.id);
+      } else {
+        saved.insert(0, track);
+      }
+    });
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('saved_tracks', jsonEncode(saved.map((e) => e.toJson()).toList()));
+  }
+
+  bool _isSaved(Track track) => saved.any((e) => e.id == track.id);
+
+  Future<void> _chooseWallpaper() async {
+    final file = await picker.pickVideo(source: ImageSource.gallery);
+    if (file != null) await _setWallpaper(file.path);
+  }
+
+  Future<void> _setWallpaper(String path, {bool save = true}) async {
+    try {
+      final next = VideoPlayerController.file(File(path));
+      await next.initialize();
+      await next.setLooping(true);
+      await next.setVolume(0);
+      await next.play();
+      final old = video;
+      if (!mounted) { await next.dispose(); return; }
+      setState(() { video = next; wallpaperPath = path; });
+      await old?.dispose();
+      if (save) {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString('wallpaper_video', path);
+      }
+    } catch (_) {
+      if (mounted) setState(() => message = 'Не получилось открыть выбранное видео.');
+    }
+  }
+
+  Future<void> _removeWallpaper() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('wallpaper_video');
+    await video?.dispose();
+    if (mounted) setState(() { video = null; wallpaperPath = ''; });
+  }
+
+  Future<void> _renameProfile() async {
+    final controller = TextEditingController(text: profileName);
+    final value = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF1B1D23),
+        title: const Text('Имя профиля'),
+        content: TextField(controller: controller, autofocus: true, decoration: const InputDecoration(hintText: 'Имя')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Отмена')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, controller.text.trim()), child: const Text('Сохранить')),
+        ],
+      ),
+    );
+    if (value == null || value.isEmpty) return;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('profile_name', value);
+    if (mounted) setState(() => profileName = value);
+  }
+
+  @override
+  void dispose() {
+    search.dispose();
+    audio.dispose();
+    video?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    extendBody: true,
+    body: Stack(fit: StackFit.expand, children: [
+      _wallpaper(),
+      Container(color: Colors.black.withValues(alpha: video == null ? 0.02 : 0.62)),
+      SafeArea(child: Column(children: [
+        _header(),
+        Expanded(child: IndexedStack(index: tab, children: [
+          _home(), _savedPage(), _profilePage(), _customPage(),
+        ])),
+        if (current != null) _miniPlayer(),
+        const SizedBox(height: 84),
+      ])),
+    ]),
+    bottomNavigationBar: _navigation(),
+  );
+
+  Widget _wallpaper() {
+    final v = video;
+    if (v != null && v.value.isInitialized) {
+      return FittedBox(fit: BoxFit.cover, child: SizedBox(
+        width: v.value.size.width, height: v.value.size.height, child: VideoPlayer(v),
+      ));
+    }
+    return const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(
+      begin: Alignment.topLeft, end: Alignment.bottomRight,
+      colors: [Color(0xFF1B1D2A), Color(0xFF0B0C11), background],
+    )));
+  }
+
+  Widget _header() => Padding(
+    padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+    child: Row(children: [
+      Container(width: 38, height: 38, decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: .10), borderRadius: BorderRadius.circular(13),
+        border: Border.all(color: Colors.white.withValues(alpha: .14)),
+      ), child: const Icon(Icons.graphic_eq_rounded, color: accent)),
+      const SizedBox(width: 11),
+      const Text('MY WAVE', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, letterSpacing: 2.4)),
+      const Spacer(),
+      Text(['DISCOVER', 'SAVED', 'PROFILE', 'STUDIO'][tab],
+        style: TextStyle(color: Colors.white.withValues(alpha: .45), fontSize: 10, letterSpacing: 2)),
+    ]),
+  );
+
+  Widget _home() => ListView(padding: const EdgeInsets.fromLTRB(20, 12, 20, 18), children: [
+    const Text('Твоя музыка.', style: TextStyle(fontSize: 31, height: 1.1, fontWeight: FontWeight.w700)),
+    const SizedBox(height: 7),
+    Text('Найди настроение и включай.', style: TextStyle(color: Colors.white.withValues(alpha: .55), fontSize: 14)),
+    const SizedBox(height: 23),
+    _glass(child: Row(children: [
+      const Icon(Icons.search_rounded, color: Colors.white60),
+      const SizedBox(width: 10),
+      Expanded(child: TextField(controller: search, textInputAction: TextInputAction.search,
+        onSubmitted: _search, decoration: const InputDecoration(
+          hintText: 'Трек или исполнитель', border: InputBorder.none,
+        ))),
+      IconButton(onPressed: () => _search(search.text), icon: const Icon(Icons.arrow_forward_rounded, color: accent)),
+    ]), padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 3)),
+    const SizedBox(height: 18),
+    _glass(child: Row(children: [
+      Container(width: 52, height: 52, decoration: BoxDecoration(
+        color: accent.withValues(alpha: .15), borderRadius: BorderRadius.circular(16)),
+        child: const Icon(Icons.waves_rounded, color: accent, size: 28)),
+      const SizedBox(width: 13),
+      const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('Твой поток', style: TextStyle(fontWeight: FontWeight.w700)),
+        SizedBox(height: 4),
+        Text('Ищи музыку прямо здесь', style: TextStyle(color: Colors.white60, fontSize: 12)),
+      ])),
+      const Icon(Icons.equalizer_rounded, color: accent, size: 25),
+    ])),
+    const SizedBox(height: 24),
+    Row(children: [
+      const Text('Результаты', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+      const Spacer(),
+      if (loading) const SizedBox(width: 17, height: 17, child: CircularProgressIndicator(strokeWidth: 2)),
+    ]),
+    if (message.isNotEmpty) Padding(padding: const EdgeInsets.symmetric(vertical: 14),
+      child: Text(message, style: const TextStyle(color: Color(0xFFFFB4AB)))),
+    if (results.isEmpty && !loading && message.isEmpty)
+      Padding(padding: const EdgeInsets.symmetric(vertical: 24),
+        child: Center(child: Text('Здесь появятся найденные треки',
+          style: TextStyle(color: Colors.white.withValues(alpha: .42))))),
+    ...results.map(_trackTile),
+  ]);
+
+  Widget _savedPage() => ListView(padding: const EdgeInsets.all(20), children: [
+    const Text('Сохранённое', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w700)),
+    const SizedBox(height: 7),
+    Text(saved.length.toString() + ' треков', style: const TextStyle(color: Colors.white54)),
+    const SizedBox(height: 20),
+    if (saved.isEmpty) _empty(Icons.bookmark_border_rounded, 'Пока пусто', 'Добавляй понравившиеся треки в избранное.'),
+    ...saved.map(_trackTile),
+  ]);
+
+  Widget _profilePage() => ListView(padding: const EdgeInsets.all(20), children: [
+    const Text('Профиль', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w700)),
+    const SizedBox(height: 22),
+    _glass(child: Row(children: [
+      const CircleAvatar(radius: 27, backgroundColor: Color(0x332D244B),
+        child: Icon(Icons.person_rounded, color: accent, size: 30)),
+      const SizedBox(width: 14),
+      Expanded(child: Text(profileName, style: const TextStyle(fontWeight: FontWeight.w600))),
+      IconButton(onPressed: _renameProfile, icon: const Icon(Icons.edit_rounded)),
+    ])),
+    const SizedBox(height: 12),
+    _setting(Icons.bookmark_outline, 'Сохранённые треки', saved.length.toString() + ' треков',
+      () => setState(() => tab = 1)),
+    _setting(Icons.wallpaper_rounded, 'Живые обои', 'Выбрать видео из галереи', _chooseWallpaper),
+    _setting(Icons.tune_rounded, 'Кастомизация', 'Настроить внешний вид', () => setState(() => tab = 3)),
+  ]);
+
+  Widget _customPage() => ListView(padding: const EdgeInsets.all(20), children: [
+    const Text('Кастомизация', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w700)),
+    const SizedBox(height: 8),
+    const Text('Настрой My Wave под себя', style: TextStyle(color: Colors.white54)),
+    const SizedBox(height: 22),
+    _glass(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const Text('Цвет акцента', style: TextStyle(fontWeight: FontWeight.w600)),
+      const SizedBox(height: 15),
+      Row(children: [
+        _colorDot(const Color(0xFFB7A7FF)), _colorDot(const Color(0xFF8FD9C8)),
+        _colorDot(const Color(0xFFFFB4C8)), _colorDot(const Color(0xFF9BC8FF)),
+        _colorDot(const Color(0xFFE7D28C)),
+      ]),
+      const SizedBox(height: 12),
+      const Text('Тёмный минималистичный стиль', style: TextStyle(color: Colors.white54, fontSize: 12)),
+    ])),
+    const SizedBox(height: 12),
+    _setting(Icons.video_library_outlined, 'Выбрать видеообои', 'Видео из галереи телефона', _chooseWallpaper),
+    if (video != null) _setting(Icons.close_rounded, 'Убрать видеообои', 'Вернуть стандартный фон', _removeWallpaper),
+  ]);
+
+  Widget _colorDot(Color color) => Container(
+    margin: const EdgeInsets.only(right: 13), width: 27, height: 27,
+    decoration: BoxDecoration(color: color, shape: BoxShape.circle,
+      border: Border.all(color: Colors.white70, width: 1.3)),
+  );
+
+  Widget _empty(IconData icon, String title, String subtitle) => Padding(
+    padding: const EdgeInsets.only(top: 55),
+    child: Column(children: [
+      Icon(icon, size: 48, color: Colors.white30),
+      const SizedBox(height: 15),
+      Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
+      const SizedBox(height: 7),
+      Text(subtitle, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white54)),
+    ]),
+  );
+
+  Widget _trackTile(Track track) {
+    final active = current?.id == track.id;
+    final bookmarked = _isSaved(track);
+    return Padding(padding: const EdgeInsets.only(bottom: 9), child: _glass(
+      radius: 18, padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 8),
+      child: Row(children: [
+        ClipRRect(borderRadius: BorderRadius.circular(11), child: track.artwork.isEmpty
+          ? Container(width: 48, height: 48, color: const Color(0xFF20222A), child: const Icon(Icons.music_note))
+          : Image.network(track.artwork, width: 48, height: 48, fit: BoxFit.cover,
+            errorBuilder: (_, __, ___) => Container(width: 48, height: 48,
+              color: const Color(0xFF20222A), child: const Icon(Icons.music_note)))),
+        const SizedBox(width: 11),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(track.title, maxLines: 1, overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+          const SizedBox(height: 4),
+          Text(track.artist, maxLines: 1, overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 11, color: Colors.white54)),
+        ])),
+        IconButton(visualDensity: VisualDensity.compact, onPressed: () => _toggleSaved(track),
+          icon: Icon(bookmarked ? Icons.bookmark : Icons.bookmark_border,
+            color: bookmarked ? accent : Colors.white60, size: 21)),
+        IconButton(visualDensity: VisualDensity.compact, onPressed: () => _play(track),
+          icon: Icon(active && playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+            color: accent, size: 27)),
+      ]),
+    ));
+  }
+
+  Widget _miniPlayer() => Padding(padding: const EdgeInsets.fromLTRB(14, 4, 14, 8),
+    child: GestureDetector(onTap: _openPlayer, child: _glass(radius: 19,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+      child: Row(children: [
+        const Icon(Icons.graphic_eq_rounded, color: accent, size: 25),
+        const SizedBox(width: 10),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(current?.title ?? '', maxLines: 1, overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+          Text(current?.artist ?? '', maxLines: 1, overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 10, color: Colors.white54)),
+        ])),
+        IconButton(onPressed: () async {
+          if (playing) { await audio.pause(); } else { await audio.play(); }
+        }, icon: Icon(playing ? Icons.pause_rounded : Icons.play_arrow_rounded, color: accent)),
+      ]),
+    )));
+
+  void _openPlayer() {
+    showModalBottomSheet<void>(context: context, backgroundColor: Colors.transparent,
+      isScrollControlled: true, builder: (ctx) => SafeArea(child: _glass(radius: 27,
+        padding: const EdgeInsets.fromLTRB(22, 24, 22, 30),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Container(width: 38, height: 4, decoration: BoxDecoration(color: Colors.white30,
+            borderRadius: BorderRadius.circular(4))),
+          const SizedBox(height: 23),
+          if ((current?.artwork ?? '').isNotEmpty)
+            ClipRRect(borderRadius: BorderRadius.circular(20),
+              child: Image.network(current!.artwork, width: 210, height: 210, fit: BoxFit.cover))
+          else const Icon(Icons.album_rounded, size: 145, color: accent),
+          const SizedBox(height: 20),
+          Text(current?.title ?? '', textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 6),
+          Text(current?.artist ?? '', style: const TextStyle(color: Colors.white60)),
+          const SizedBox(height: 15),
+          StreamBuilder<Duration>(stream: audio.positionStream, builder: (ctx, snapshot) {
+            final position = snapshot.data ?? Duration.zero;
+            final duration = audio.duration ?? const Duration(seconds: 30);
+            final max = duration.inMilliseconds.toDouble().clamp(1.0, double.infinity).toDouble();
+            return Column(children: [
+              Slider(value: position.inMilliseconds.toDouble().clamp(0.0, max).toDouble(),
+                max: max, activeColor: accent,
+                onChanged: (value) => audio.seek(Duration(milliseconds: value.round()))),
+              Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                Text(_formatTime(position), style: const TextStyle(color: Colors.white54, fontSize: 11)),
+                Text(_formatTime(duration), style: const TextStyle(color: Colors.white54, fontSize: 11)),
+              ]),
+            ]);
+          }),
+          const SizedBox(height: 8),
+          IconButton.filled(onPressed: () async {
+            if (playing) { await audio.pause(); } else { await audio.play(); }
+          }, iconSize: 34, icon: Icon(playing ? Icons.pause_rounded : Icons.play_arrow_rounded)),
+          const SizedBox(height: 8),
+          const Text('Доступно превью композиции', style: TextStyle(color: Colors.white38, fontSize: 11)),
+        ]),
+      )));
+  }
+
+  String _formatTime(Duration value) =>
+      value.inMinutes.remainder(60).toString() + ':' +
+      value.inSeconds.remainder(60).toString().padLeft(2, '0');
+
+  Widget _setting(IconData icon, String title, String subtitle, VoidCallback action) =>
+    Padding(padding: const EdgeInsets.only(bottom: 9), child: _glass(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+      child: InkWell(onTap: action, borderRadius: BorderRadius.circular(16),
+        child: Row(children: [
+          Icon(icon, color: accent, size: 22),
+          const SizedBox(width: 13),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(title, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+            const SizedBox(height: 3),
+            Text(subtitle, style: const TextStyle(fontSize: 11, color: Colors.white54)),
+          ])),
+          const Icon(Icons.chevron_right_rounded, color: Colors.white38),
+        ]),
+      ),
+    ));
+
+  Widget _navigation() {
+    const items = [
+      (Icons.search_rounded, 'Поиск'), (Icons.bookmark_outline_rounded, 'Сохранено'),
+      (Icons.person_outline_rounded, 'Профиль'), (Icons.tune_rounded, 'Стиль'),
+    ];
+    return SafeArea(top: false, child: Padding(padding: const EdgeInsets.fromLTRB(14, 0, 14, 9),
+      child: _glass(radius: 24, padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 7),
+        child: Row(children: List.generate(items.length, (index) {
+          final item = items[index];
+          final selected = tab == index;
+          return Expanded(child: InkWell(borderRadius: BorderRadius.circular(18),
+            onTap: () => setState(() => tab = index),
+            child: AnimatedContainer(duration: const Duration(milliseconds: 180),
+              padding: const EdgeInsets.symmetric(vertical: 7),
+              decoration: BoxDecoration(
+                color: selected ? Colors.white.withValues(alpha: .10) : Colors.transparent,
+                borderRadius: BorderRadius.circular(18)),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Icon(item.$1, size: 20, color: selected ? accent : Colors.white60),
+                const SizedBox(height: 3),
+                Text(item.$2, style: TextStyle(fontSize: 9,
+                  color: selected ? Colors.white : Colors.white54)),
+              ]),
+            ),
+          ));
+        })),
+      ),
+    ));
+  }
+
+  Widget _glass({required Widget child, EdgeInsetsGeometry padding = const EdgeInsets.all(12), double radius = 20}) =>
+    ClipRRect(borderRadius: BorderRadius.circular(radius), child: BackdropFilter(
+      filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+      child: Container(padding: padding, decoration: BoxDecoration(
+        color: const Color(0xFF17191F).withValues(alpha: .72),
+        borderRadius: BorderRadius.circular(radius),
+        border: Border.all(color: Colors.white.withValues(alpha: .12)),
+        boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 18, offset: Offset(0, 7))],
+      ), child: child),
+    ));
 }
