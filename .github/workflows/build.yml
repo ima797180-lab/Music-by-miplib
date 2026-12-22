@@ -9,19 +9,15 @@ on:
       - '.gitignore'
   workflow_dispatch:
 
-# Минимальные права
 permissions:
   contents: read
 
-# Отменяем предыдущие сборки на той же ветке
 concurrency:
   group: build-apk-${{ github.ref }}
   cancel-in-progress: true
 
 env:
-  # Увеличиваем память Gradle для CI-раннера
   GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx4g -Dorg.gradle.daemon=false"
-  FLUTTER_ROOT: ${{ github.workspace }}/flutter
 
 jobs:
   build:
@@ -37,16 +33,14 @@ jobs:
           lfs: false
 
       - name: Extract project (if archive present)
-        id: extract
         run: |
           set -euo pipefail
           if [ -f my_wave_full_project.zip ]; then
             echo "::group::Unzipping my_wave_full_project.zip"
             unzip -o -q my_wave_full_project.zip -d .
             echo "::endgroup::"
-            echo "extracted=true" >> "$GITHUB_OUTPUT"
           else
-            echo "extracted=false" >> "$GITHUB_OUTPUT"
+            echo "Архив my_wave_full_project.zip не найден — используем файлы из репозитория"
           fi
 
       - name: Validate Flutter project
@@ -65,7 +59,6 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-          cache: gradle
 
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
@@ -96,11 +89,6 @@ jobs:
             echo "::notice::scripts/configure_android.py не найден — пропускаем"
           fi
 
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          cache-read-only: false
-
       - name: Get dependencies
         run: flutter pub get
 
@@ -126,8 +114,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: my-wave-release-apk-split-${{ github.run_number }}
-          path: |
-            build/app/outputs/flutter-apk/app-*-release.apk
+          path: build/app/outputs/flutter-apk/app-*-release.apk
           if-no-files-found: error
           retention-days: 30
 
@@ -138,3 +125,6 @@ jobs:
           path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
           retention-days: 30
+            
+            
+            
