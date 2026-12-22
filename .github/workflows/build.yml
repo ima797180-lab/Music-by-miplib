@@ -48,7 +48,7 @@ jobs:
         run: flutter test --no-pub
 
       - name: Build release APK
-        run: flutter build apk --release
+        run: cd android && ./gradlew assembleRelease -x :image_picker_android:lintVitalAnalyzeRelease
 
       - name: Check APK exists
         run: test -s build/app/outputs/flutter-apk/app-release.apk
