@@ -610,7 +610,7 @@ class _WaveHomeState extends State<WaveHome> {
             child: IconButton.filled(onPressed: () async {
               if (playing) { await audio.pause(); } else { await audio.play(); }
             }, iconSize: 34, icon: AnimatedSwitcher(duration: const Duration(milliseconds: 180), child: Icon(
-              playing ? Icons.pause_rounded : Icons.play_arrow_rounded, key: ValueKey(playing)))),
+              playing ? Icons.pause_rounded : Icons.play_arrow_rounded, key: ValueKey(playing))))),
           const SizedBox(height: 8),
           const Text('Доступно превью композиции', style: TextStyle(color: Colors.white38, fontSize: 11)),
         ]),
