@@ -37,7 +37,7 @@ class _WaveHomeState extends State<WaveHome>{
  @override void dispose(){search.dispose();audio.dispose();video?.dispose();super.dispose();}
  @override Widget build(BuildContext c)=>Scaffold(extendBody:true,body:Stack(children:[
  Positioned.fill(child:video!=null&&video!.value.isInitialized?FittedBox(fit:BoxFit.cover,child:SizedBox(width:video!.value.size.width,height:video!.value.size.height,child:VideoPlayer(video!))):Container(decoration:const BoxDecoration(gradient:LinearGradient(colors:[Color(0xff171c24),Color(0xff08090b),Color(0xff090a0d)],begin:Alignment.topLeft,end:Alignment.bottomRight)))),
- Positioned.fill(child:Container(color:Colors.black.withOpacity(video==null?.12:.53))),
+ Positioned.fill(child:Container(color:Colors.black.withOpacity(video == null ? .12 : .53))),
  SafeArea(child:Column(children:[Expanded(child:IndexedStack(index:tab,children:[home(),savedPage(),profilePage(),customPage()])),if(current!=null)miniPlayer(),navigation()]))
  ]));
  Widget home()=>Column(children:[
