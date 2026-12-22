@@ -89,10 +89,13 @@ jobs:
             echo "::notice::scripts/configure_android.py не найден — пропускаем"
           fi
 
+      - name: Setup Android SDK tools
+        uses: android-actions/setup-android@v3
+
       - name: Ensure Android SDK 36
         run: |
           set -euo pipefail
-          sdkmanager "platforms;android-36" "build-tools;36.0.0"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"
           python3 - <<'PY'
           from pathlib import Path
           import re
