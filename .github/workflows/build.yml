@@ -3,7 +3,7 @@ name: Build My Wave APK
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, 'redesign/my-wave-glass' ]
     paths-ignore:
       - '**.md'
       - '.gitignore'
@@ -31,17 +31,6 @@ jobs:
         with:
           fetch-depth: 1
           lfs: false
-
-      - name: Extract project (if archive present)
-        run: |
-          set -euo pipefail
-          if [ -f my_wave_full_project.zip ]; then
-            echo "::group::Unzipping my_wave_full_project.zip"
-            unzip -o -q my_wave_full_project.zip -d .
-            echo "::endgroup::"
-          else
-            echo "Архив my_wave_full_project.zip не найден — используем файлы из репозитория"
-          fi
 
       - name: Validate Flutter project
         run: |
