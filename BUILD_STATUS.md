@@ -1,0 +1,1 @@
+The player animation syntax fix is committed. This file exists to trigger a fresh Android build verification.
