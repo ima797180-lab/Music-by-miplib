@@ -8,6 +8,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:video_player/video_player.dart';
+import 'package:path_provider/path_provider.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -50,6 +51,8 @@ class MyWaveApp extends StatelessWidget {
       scaffoldBackgroundColor: background,
       colorScheme: ColorScheme.fromSeed(seedColor: accent, brightness: Brightness.dark),
       useMaterial3: true,
+      fontFamily: 'sans-serif',
+      textTheme: ThemeData.dark().textTheme.apply(fontFamily: 'sans-serif', letterSpacing: 0),
     ),
     home: const WaveHome(),
   );
@@ -158,8 +161,20 @@ class _WaveHomeState extends State<WaveHome> {
   bool _isSaved(Track track) => saved.any((e) => e.id == track.id);
 
   Future<void> _chooseWallpaper() async {
-    final file = await picker.pickVideo(source: ImageSource.gallery);
-    if (file != null) await _setWallpaper(file.path);
+    try {
+      final picked = await picker.pickVideo(source: ImageSource.gallery);
+      if (picked == null) return;
+      final source = File(picked.path);
+      if (!await source.exists()) throw Exception('Video file is missing');
+      final directory = await getApplicationSupportDirectory();
+      final extension = picked.path.contains('.') ? picked.path.split('.').last.toLowerCase() : 'mp4';
+      final destination = File('${directory.path}/my_wave_wallpaper.$extension');
+      if (await destination.exists()) await destination.delete();
+      final saved = await source.copy(destination.path);
+      await _setWallpaper(saved.path);
+    } catch (_) {
+      if (mounted) setState(() => message = 'Не удалось сохранить видеообои. Выбери другое видео.');
+    }
   }
 
   Future<void> _setWallpaper(String path, {bool save = true}) async {
@@ -219,10 +234,12 @@ class _WaveHomeState extends State<WaveHome> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
+    backgroundColor: Colors.transparent,
     extendBody: true,
     body: Stack(fit: StackFit.expand, children: [
       _wallpaper(),
-      Container(color: Colors.black.withValues(alpha: video == null ? 0.02 : 0.62)),
+      Container(color: Colors.black.withValues(alpha: video == null ? 0.02 : 0.34)),
+
       SafeArea(child: Column(children: [
         _header(),
         Expanded(child: IndexedStack(index: tab, children: [
@@ -256,18 +273,15 @@ class _WaveHomeState extends State<WaveHome> {
         border: Border.all(color: Colors.white.withValues(alpha: .14)),
       ), child: const Icon(Icons.graphic_eq_rounded, color: accent)),
       const SizedBox(width: 11),
-      const Text('MY WAVE', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, letterSpacing: 2.4)),
+      const Text('MY WAVE', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, letterSpacing: 0.4)),
       const Spacer(),
       Text(['DISCOVER', 'SAVED', 'PROFILE', 'STUDIO'][tab],
-        style: TextStyle(color: Colors.white.withValues(alpha: .45), fontSize: 10, letterSpacing: 2)),
+        style: TextStyle(color: Colors.white.withValues(alpha: .45), fontSize: 10, letterSpacing: 0.4)),
     ]),
   );
 
   Widget _home() => ListView(padding: const EdgeInsets.fromLTRB(20, 12, 20, 18), children: [
-    const Text('Твоя музыка.', style: TextStyle(fontSize: 31, height: 1.1, fontWeight: FontWeight.w700)),
-    const SizedBox(height: 7),
-    Text('Найди настроение и включай.', style: TextStyle(color: Colors.white.withValues(alpha: .55), fontSize: 14)),
-    const SizedBox(height: 23),
+
     _glass(child: Row(children: [
       const Icon(Icons.search_rounded, color: Colors.white60),
       const SizedBox(width: 10),
@@ -277,20 +291,7 @@ class _WaveHomeState extends State<WaveHome> {
         ))),
       IconButton(onPressed: () => _search(search.text), icon: const Icon(Icons.arrow_forward_rounded, color: accent)),
     ]), padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 3)),
-    const SizedBox(height: 18),
-    _glass(child: Row(children: [
-      Container(width: 52, height: 52, decoration: BoxDecoration(
-        color: accent.withValues(alpha: .15), borderRadius: BorderRadius.circular(16)),
-        child: const Icon(Icons.waves_rounded, color: accent, size: 28)),
-      const SizedBox(width: 13),
-      const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('Твой поток', style: TextStyle(fontWeight: FontWeight.w700)),
-        SizedBox(height: 4),
-        Text('Ищи музыку прямо здесь', style: TextStyle(color: Colors.white60, fontSize: 12)),
-      ])),
-      const Icon(Icons.equalizer_rounded, color: accent, size: 25),
-    ])),
-    const SizedBox(height: 24),
+    const SizedBox(height: 22),
     Row(children: [
       const Text('Результаты', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
       const Spacer(),
