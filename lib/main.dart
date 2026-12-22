@@ -172,6 +172,16 @@ class MyWaveApp extends StatelessWidget {
       brightness: Brightness.dark,
       scaffoldBackgroundColor: background,
       colorScheme: ColorScheme.fromSeed(seedColor: accent, brightness: Brightness.dark),
+      iconButtonTheme: IconButtonThemeData(style: ButtonStyle(
+        foregroundColor: const WidgetStatePropertyAll(accent),
+        backgroundColor: WidgetStatePropertyAll(Colors.white.withValues(alpha: .075)),
+        side: WidgetStatePropertyAll(BorderSide(color: Colors.white.withValues(alpha: .13))),
+        shape: const WidgetStatePropertyAll(RoundedRectangleBorder(
+          borderRadius: BorderRadius.all(Radius.circular(13)),
+        )),
+        padding: const WidgetStatePropertyAll(EdgeInsets.all(9)),
+        minimumSize: const WidgetStatePropertyAll(Size(38, 38)),
+      )),
       useMaterial3: true,
       fontFamily: 'sans-serif',
       textTheme: ThemeData.dark().textTheme.apply(fontFamily: 'sans-serif'),
@@ -233,8 +243,11 @@ class _WaveHomeState extends State<WaveHome> {
     FocusScope.of(context).unfocus();
     setState(() { loading = true; message = ''; tab = 0; });
     try {
-      final uri = Uri.https('api.audius.co', '/v1/tracks/search', {
-        'query': term, 'limit': '35', 'sort_method': 'relevant',
+      final uri = Uri.https('discoveryprovider.audius.co', '/v1/tracks/search', {
+        'query': term,
+        'limit': '35',
+        'sort_method': 'relevant',
+        'app_name': 'my_wave',
       });
       final response = await http.get(uri).timeout(const Duration(seconds: 25));
       if (response.statusCode != 200) {
@@ -249,7 +262,9 @@ class _WaveHomeState extends State<WaveHome> {
             title: e.title,
             artist: e.artist,
             artwork: e.artwork,
-            preview: 'https://api.audius.co/v1/tracks/${e.id}/stream',
+            preview: Uri.https('discoveryprovider.audius.co', '/v1/tracks/${e.id}/stream', {
+              'app_name': 'my_wave',
+            }).toString(),
           )).toList();
       if (!mounted) return;
       setState(() {
@@ -413,10 +428,8 @@ class _WaveHomeState extends State<WaveHome> {
   Widget _header() => Padding(
     padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
     child: Row(children: [
-      Container(width: 38, height: 38, decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: .10), borderRadius: BorderRadius.circular(13),
-        border: Border.all(color: Colors.white.withValues(alpha: .14)),
-      ), child: const Icon(Icons.graphic_eq_rounded, color: accent)),
+      _glass(radius: 13, padding: const EdgeInsets.all(8),
+        child: const Icon(Icons.graphic_eq_rounded, color: accent, size: 22)),
       const SizedBox(width: 11),
       const Text('MY WAVE', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, letterSpacing: 0.4)),
       const Spacer(),
@@ -653,10 +666,18 @@ class _WaveHomeState extends State<WaveHome> {
             child: AnimatedContainer(duration: const Duration(milliseconds: 180),
               padding: const EdgeInsets.symmetric(vertical: 7),
               decoration: BoxDecoration(
-                color: selected ? Colors.white.withValues(alpha: .10) : Colors.transparent,
-                borderRadius: BorderRadius.circular(18)),
+                gradient: selected ? LinearGradient(
+                  begin: Alignment.topLeft, end: Alignment.bottomRight,
+                  colors: [Colors.white.withValues(alpha: .19), accent.withValues(alpha: .10), Colors.white.withValues(alpha: .035)],
+                ) : null,
+                color: selected ? null : Colors.transparent,
+                borderRadius: BorderRadius.circular(18),
+                border: selected ? Border.all(color: Colors.white.withValues(alpha: .22)) : null,
+                boxShadow: selected ? [BoxShadow(color: accent.withValues(alpha: .10), blurRadius: 16, spreadRadius: 0)] : const [],
+              ),
               child: Column(mainAxisSize: MainAxisSize.min, children: [
-                Icon(item.$1, size: 20, color: selected ? accent : Colors.white60),
+                AnimatedScale(scale: selected ? 1.08 : 1, duration: const Duration(milliseconds: 220), curve: Curves.easeOutBack,
+                  child: Icon(item.$1, size: 20, color: selected ? accent : Colors.white60)),
                 const SizedBox(height: 3),
                 Text(item.$2, style: TextStyle(fontSize: 9,
                   color: selected ? Colors.white : Colors.white54)),
@@ -675,9 +696,9 @@ class _WaveHomeState extends State<WaveHome> {
         gradient: LinearGradient(
           begin: Alignment.topLeft, end: Alignment.bottomRight,
           colors: [
-            Colors.white.withValues(alpha: .15),
-            const Color(0xFF252832).withValues(alpha: .78),
-            const Color(0xFF111319).withValues(alpha: .86),
+            Colors.white.withValues(alpha: .17),
+            const Color(0xFF555B70).withValues(alpha: .23),
+            const Color(0xFF111319).withValues(alpha: .36),
           ],
         ),
         borderRadius: BorderRadius.circular(radius),
