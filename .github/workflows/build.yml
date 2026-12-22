@@ -1,9 +1,11 @@
 
+
 name: Build My Wave APK
 
 on:
   push:
-    branches: [main]
+    branches:
+      - main
   workflow_dispatch:
 
 jobs:
@@ -11,7 +13,7 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Download repository
+      - name: Checkout
         uses: actions/checkout@v4
 
       - name: Extract project
@@ -32,13 +34,11 @@ jobs:
           channel: stable
 
       - name: Generate Android project
-        run:       - name: Generate Android project
         run: flutter create --platforms=android .
 
       - name: Configure Android
         run: python3 scripts/configure_android.py
-        name: Configure Android
-        run: python3 scripts/configure_android.py
+
       - name: Get dependencies
         run: flutter pub get
 
