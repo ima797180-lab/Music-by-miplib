@@ -243,7 +243,7 @@ class _WaveHomeState extends State<WaveHome> {
     FocusScope.of(context).unfocus();
     setState(() { loading = true; message = ''; tab = 0; });
     try {
-      final uri = Uri.https('discoveryprovider.audius.co', '/v1/tracks/search', {
+      final uri = Uri.https('api.audius.co', '/v1/tracks/search', {
         'query': term,
         'limit': '35',
         'sort_method': 'relevant',
@@ -447,7 +447,7 @@ class _WaveHomeState extends State<WaveHome> {
         onSubmitted: _search, decoration: const InputDecoration(
           hintText: 'Трек или исполнитель', border: InputBorder.none,
         ))),
-      IconButton(onPressed: () => _search(search.text), icon: const Icon(Icons.arrow_forward_rounded, color: accent)),
+      _glassButton(Icons.arrow_forward_rounded, () => _search(search.text)),
     ]), padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 3)),
     const SizedBox(height: 22),
     Row(children: [
@@ -481,7 +481,7 @@ class _WaveHomeState extends State<WaveHome> {
         child: Icon(Icons.person_rounded, color: accent, size: 30)),
       const SizedBox(width: 14),
       Expanded(child: Text(profileName, style: const TextStyle(fontWeight: FontWeight.w600))),
-      IconButton(onPressed: _renameProfile, icon: const Icon(Icons.edit_rounded)),
+      _glassButton(Icons.edit_rounded, _renameProfile),
     ])),
     const SizedBox(height: 12),
     _setting(Icons.bookmark_outline, 'Сохранённые треки', saved.length.toString() + ' треков',
@@ -547,12 +547,10 @@ class _WaveHomeState extends State<WaveHome> {
           Text(track.artist, maxLines: 1, overflow: TextOverflow.ellipsis,
             style: const TextStyle(fontSize: 11, color: Colors.white54)),
         ])),
-        IconButton(visualDensity: VisualDensity.compact, onPressed: () => _toggleSaved(track),
-          icon: Icon(bookmarked ? Icons.bookmark : Icons.bookmark_border,
-            color: bookmarked ? accent : Colors.white60, size: 21)),
-        IconButton(visualDensity: VisualDensity.compact, onPressed: () => _play(track),
-          icon: Icon(active && playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
-            color: accent, size: 27)),
+        _glassButton(bookmarked ? Icons.bookmark : Icons.bookmark_border,
+          () => _toggleSaved(track), color: bookmarked ? accent : Colors.white60, size: 19),
+        _glassButton(active && playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+          () => _play(track), size: 23),
       ]),
     ));
   }
@@ -571,9 +569,9 @@ class _WaveHomeState extends State<WaveHome> {
             current?.artist ?? '', key: ValueKey('artist-${current?.id}'), maxLines: 1, overflow: TextOverflow.ellipsis,
             style: const TextStyle(fontSize: 10, color: Colors.white54))),
         ])),
-        IconButton(onPressed: () async {
+        _glassButton(playing ? Icons.pause_rounded : Icons.play_arrow_rounded, () async {
           if (playing) { await audio.pause(); } else { await audio.play(); }
-        }, icon: Icon(playing ? Icons.pause_rounded : Icons.play_arrow_rounded, color: accent)),
+        }),
       ]),
     )));
 
@@ -689,21 +687,51 @@ class _WaveHomeState extends State<WaveHome> {
     ));
   }
 
+  Widget _glassButton(IconData icon, VoidCallback onPressed, {Color color = accent, double size = 20}) =>
+    _glass(radius: 14, padding: const EdgeInsets.all(1), child: IconButton(
+      onPressed: onPressed,
+      icon: Icon(icon, color: color, size: size),
+      style: IconButton.styleFrom(
+        backgroundColor: Colors.transparent,
+        foregroundColor: color,
+        minimumSize: const Size(42, 42),
+        padding: const EdgeInsets.all(9),
+        side: BorderSide.none,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
+      ),
+    ));
+
   Widget _glass({required Widget child, EdgeInsetsGeometry padding = const EdgeInsets.all(12), double radius = 20}) =>
     ClipRRect(borderRadius: BorderRadius.circular(radius), child: BackdropFilter(
-      filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
-      child: Container(padding: padding, decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft, end: Alignment.bottomRight,
-          colors: [
-            Colors.white.withValues(alpha: .17),
-            const Color(0xFF555B70).withValues(alpha: .23),
-            const Color(0xFF111319).withValues(alpha: .36),
+      filter: ImageFilter.blur(sigmaX: 34, sigmaY: 34),
+      child: Container(
+        padding: padding,
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft, end: Alignment.bottomRight,
+            colors: [
+              Colors.white.withValues(alpha: .105),
+              const Color(0xFF7C8298).withValues(alpha: .14),
+              const Color(0xFF111319).withValues(alpha: .24),
+            ],
+            stops: const [0, .48, 1],
+          ),
+          borderRadius: BorderRadius.circular(radius),
+          border: Border.all(color: Colors.white.withValues(alpha: .29), width: 1.1),
+          boxShadow: [
+            BoxShadow(color: Colors.black.withValues(alpha: .22), blurRadius: 24, offset: const Offset(0, 9)),
+            BoxShadow(color: Colors.white.withValues(alpha: .045), blurRadius: 1, spreadRadius: .5),
           ],
         ),
-        borderRadius: BorderRadius.circular(radius),
-        border: Border.all(color: Colors.white.withValues(alpha: .17)),
-        boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 18, offset: Offset(0, 7))],
-      ), child: child),
+        child: Stack(children: [
+          Positioned(left: 12, right: 12, top: 0, child: IgnorePointer(child: Container(
+            height: 1,
+            decoration: BoxDecoration(gradient: LinearGradient(colors: [
+              Colors.transparent, Colors.white.withValues(alpha: .32), Colors.transparent,
+            ])),
+          ))),
+          child,
+        ]),
+      ),
     ));
 }
