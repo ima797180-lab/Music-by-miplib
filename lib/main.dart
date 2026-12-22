@@ -52,7 +52,7 @@ class MyWaveApp extends StatelessWidget {
       colorScheme: ColorScheme.fromSeed(seedColor: accent, brightness: Brightness.dark),
       useMaterial3: true,
       fontFamily: 'sans-serif',
-      textTheme: ThemeData.dark().textTheme.apply(fontFamily: 'sans-serif', letterSpacing: 0),
+      textTheme: ThemeData.dark().textTheme.apply(fontFamily: 'sans-serif'),
     ),
     home: const WaveHome(),
   );
