@@ -1,147 +1,68 @@
-
 name: Build My Wave APK
 
 on:
   push:
-    branches: [ main, 'redesign/my-wave-glass' ]
-    paths-ignore:
-      - '**.md'
-      - '.gitignore'
+    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: build-apk-${{ github.ref }}
+  group: my-wave-apk-${{ github.ref }}
   cancel-in-progress: true
-
-env:
-  GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx4g -Dorg.gradle.daemon=false"
 
 jobs:
   build:
-    name: Build release APK
+    name: Validate and build APK
     runs-on: ubuntu-latest
     timeout-minutes: 45
-
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-        with:
-          fetch-depth: 1
-          lfs: false
 
-      - name: Validate Flutter project
-        run: |
-          set -euo pipefail
-          if [ ! -f pubspec.yaml ]; then
-            echo "::error::pubspec.yaml не найден. Убедитесь, что архив или файлы проекта в корне репозитория."
-            ls -la
-            exit 1
-          fi
-          echo "pubspec.yaml найден:"
-          head -n 20 pubspec.yaml
-
-      - name: Setup Java 17
+      - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Setup Flutter
+      - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
           channel: stable
           cache: true
 
-      - name: Flutter version
-        run: flutter --version
-
-      - name: Generate Android project (only if missing)
+      - name: Create Android platform if absent
         run: |
-          set -euo pipefail
-          if [ ! -d android ]; then
-            echo "android/ отсутствует — создаём через flutter create"
+          set -e
+          if [ ! -f android/app/build.gradle ] && [ ! -f android/app/build.gradle.kts ]; then
             flutter create --platforms=android --org com.mywave --project-name my_wave .
-          else
-            echo "android/ уже существует — пропускаем flutter create"
           fi
 
-      - name: Configure Android
-        run: |
-          set -euo pipefail
-          if [ -f scripts/configure_android.py ]; then
-            chmod +x scripts/configure_android.py || true
-            python3 scripts/configure_android.py
-          else
-            echo "::notice::scripts/configure_android.py не найден — пропускаем"
-          fi
-
-      - name: Ensure Android SDK 36
-        run: |
-          set -euo pipefail
-          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
-          if [ -z "$SDKMANAGER" ]; then echo "::error::sdkmanager не найден"; exit 1; fi
-          set +o pipefail
-          yes | "$SDKMANAGER" --licenses >/dev/null
-          set -o pipefail
-          "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0"
-          python3 - <<'PY'
-          from pathlib import Path
-          import re
-          candidates = [Path("android/app/build.gradle"), Path("android/app/build.gradle.kts")]
-          files = [p for p in candidates if p.exists()]
-          if not files:
-              raise SystemExit("Не найден android/app/build.gradle или build.gradle.kts")
-          for p in files:
-              s = p.read_text()
-              if p.suffix == ".kts":
-                  s, n = re.subn(r'compileSdk\s*=\s*\d+', 'compileSdk = 36', s)
-              else:
-                  s, n = re.subn(r'compileSdk\s+\d+', 'compileSdk 36', s)
-              if n == 0:
-                  raise SystemExit(f"Не удалось найти compileSdk в {p}")
-              p.write_text(s)
-              print(f"{p}: compileSdk установлен в 36")
-          PY
-
-      - name: Get dependencies
+      - name: Resolve packages
         run: flutter pub get
 
-      - name: Analyze (non-blocking)
-        continue-on-error: true
-        run: flutter analyze || true
+      - name: Format Dart
+        run: dart format lib
 
-      - name: Build APK (split per ABI)
-        run: flutter build apk --release --split-per-abi
+      - name: Analyze Dart
+        run: flutter analyze --no-pub
 
-      - name: Build universal APK
+      - name: Build universal release APK
         run: flutter build apk --release
 
-      - name: Verify artifacts
+      - name: Verify APK
         run: |
-          set -euo pipefail
-          ls -lh build/app/outputs/flutter-apk/
-          for f in build/app/outputs/flutter-apk/*.apk; do
-            echo "APK: $f ($(du -h "$f" | cut -f1))"
-          done
+          set -e
+          test -s build/app/outputs/flutter-apk/app-release.apk
+          ls -lh build/app/outputs/flutter-apk/app-release.apk
+          file build/app/outputs/flutter-apk/app-release.apk
 
-      - name: Upload split APKs
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: my-wave-release-apk-split-${{ github.run_number }}
-          path: build/app/outputs/flutter-apk/app-*-release.apk
-          if-no-files-found: error
-          retention-days: 30
-
-      - name: Upload universal APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: my-wave-release-apk-universal-${{ github.run_number }}
+          name: my-wave-release-apk
           path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
           retention-days: 30
-            
-            
-            
