@@ -36,7 +36,22 @@ jobs:
         run: flutter create --platforms=android --org com.mywave --project-name my_wave .
 
       - name: Add internet permission
-        run: sed -i '/<manifest /a\\    <uses-permission android:name="android.permission.INTERNET" />' android/app/src/main/AndroidManifest.xml
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          path = Path("android/app/src/main/AndroidManifest.xml")
+          content = path.read_text()
+          content, count = re.subn(
+              r"(<manifest\\b[^>]*>)",
+              r'\\1\n    <uses-permission android:name="android.permission.INTERNET" />',
+              content,
+              count=1,
+          )
+          if count != 1:
+              raise SystemExit("Could not find Android manifest tag")
+          path.write_text(content)
+          PY
 
       - name: Get packages
         run: flutter pub get
