@@ -1,52 +1,140 @@
 
-
 name: Build My Wave APK
 
 on:
   push:
-    branches:
-      - main
+    branches: [ main ]
+    paths-ignore:
+      - '**.md'
+      - '.gitignore'
   workflow_dispatch:
+
+# Минимальные права
+permissions:
+  contents: read
+
+# Отменяем предыдущие сборки на той же ветке
+concurrency:
+  group: build-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Увеличиваем память Gradle для CI-раннера
+  GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx4g -Dorg.gradle.daemon=false"
+  FLUTTER_ROOT: ${{ github.workspace }}/flutter
 
 jobs:
   build:
+    name: Build release APK
     runs-on: ubuntu-latest
+    timeout-minutes: 45
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          lfs: false
 
-      - name: Extract project
+      - name: Extract project (if archive present)
+        id: extract
         run: |
+          set -euo pipefail
           if [ -f my_wave_full_project.zip ]; then
-            unzip -o my_wave_full_project.zip -d .
+            echo "::group::Unzipping my_wave_full_project.zip"
+            unzip -o -q my_wave_full_project.zip -d .
+            echo "::endgroup::"
+            echo "extracted=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "extracted=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Setup Java
+      - name: Validate Flutter project
+        run: |
+          set -euo pipefail
+          if [ ! -f pubspec.yaml ]; then
+            echo "::error::pubspec.yaml не найден. Убедитесь, что архив или файлы проекта в корне репозитория."
+            ls -la
+            exit 1
+          fi
+          echo "pubspec.yaml найден:"
+          head -n 20 pubspec.yaml
+
+      - name: Setup Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
+          cache: gradle
 
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
           channel: stable
+          cache: true
 
-      - name: Generate Android project
-        run: flutter create --platforms=android .
+      - name: Flutter version
+        run: flutter --version
+
+      - name: Generate Android project (only if missing)
+        run: |
+          set -euo pipefail
+          if [ ! -d android ]; then
+            echo "android/ отсутствует — создаём через flutter create"
+            flutter create --platforms=android --org com.mywave --project-name my_wave .
+          else
+            echo "android/ уже существует — пропускаем flutter create"
+          fi
 
       - name: Configure Android
-        run: python3 scripts/configure_android.py
+        run: |
+          set -euo pipefail
+          if [ -f scripts/configure_android.py ]; then
+            chmod +x scripts/configure_android.py || true
+            python3 scripts/configure_android.py
+          else
+            echo "::notice::scripts/configure_android.py не найден — пропускаем"
+          fi
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
 
       - name: Get dependencies
         run: flutter pub get
 
-      - name: Build APK
+      - name: Analyze (non-blocking)
+        continue-on-error: true
+        run: flutter analyze || true
+
+      - name: Build APK (split per ABI)
+        run: flutter build apk --release --split-per-abi
+
+      - name: Build universal APK
         run: flutter build apk --release
 
-      - name: Upload APK
+      - name: Verify artifacts
+        run: |
+          set -euo pipefail
+          ls -lh build/app/outputs/flutter-apk/
+          for f in build/app/outputs/flutter-apk/*.apk; do
+            echo "APK: $f ($(du -h "$f" | cut -f1))"
+          done
+
+      - name: Upload split APKs
         uses: actions/upload-artifact@v4
         with:
-          name: my-wave-release-apk
+          name: my-wave-release-apk-split-${{ github.run_number }}
+          path: |
+            build/app/outputs/flutter-apk/app-*-release.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload universal APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: my-wave-release-apk-universal-${{ github.run_number }}
           path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 30
