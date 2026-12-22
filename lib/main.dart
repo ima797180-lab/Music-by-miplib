@@ -20,23 +20,23 @@ const background = Color(0xFF08090C);
 
 class Track {
   const Track({required this.id, required this.title, required this.artist, required this.artwork, required this.preview});
-  final int id;
+  final String id;
   final String title;
   final String artist;
   final String artwork;
   final String preview;
 
   factory Track.fromJson(Map<String, dynamic> json) => Track(
-    id: (json['trackId'] as num?)?.toInt() ?? 0,
+    id: (json['id'] ?? json['trackId'] ?? '').toString(),
     title: (json['trackName'] ?? 'Без названия').toString(),
-    artist: (json['artistName'] ?? 'Неизвестный исполнитель').toString(),
-    artwork: (json['artworkUrl100'] ?? '').toString().replaceAll('100x100bb', '500x500bb'),
-    preview: (json['previewUrl'] ?? '').toString(),
+    artist: (json['user'] is Map ? (json['user']['name'] ?? 'Неизвестный исполнитель') : (json['artistName'] ?? 'Неизвестный исполнитель')).toString(),
+    artwork: (json['artwork'] is Map ? (json['artwork']['150x150'] ?? json['artwork']['480x480'] ?? '') : (json['artworkUrl100'] ?? '')).toString(),
+    preview: (json['preview'] ?? json['previewUrl'] ?? '').toString(),
   );
 
   Map<String, dynamic> toJson() => {
-    'trackId': id, 'trackName': title, 'artistName': artist,
-    'artworkUrl100': artwork, 'previewUrl': preview,
+    'id': id, 'title': title, 'user': {'name': artist},
+    'artwork': {'150x150': artwork}, 'preview': preview,
   };
 }
 
@@ -111,22 +111,31 @@ class _WaveHomeState extends State<WaveHome> {
     FocusScope.of(context).unfocus();
     setState(() { loading = true; message = ''; tab = 0; });
     try {
-      final uri = Uri.https('itunes.apple.com', '/search', {
-        'term': term, 'entity': 'song', 'limit': '35', 'media': 'music',
+      final uri = Uri.https('api.audius.co', '/v1/tracks/search', {
+        'query': term, 'limit': '35', 'sort_method': 'relevant',
       });
-      final response = await http.get(uri).timeout(const Duration(seconds: 20));
-      if (response.statusCode != 200) throw Exception('Search failed');
+      final response = await http.get(uri).timeout(const Duration(seconds: 25));
+      if (response.statusCode != 200) {
+        throw HttpException('Audius search returned ${response.statusCode}');
+      }
       final json = jsonDecode(response.body) as Map<String, dynamic>;
-      final tracks = (json['results'] as List? ?? [])
+      final tracks = (json['data'] as List? ?? [])
           .map((e) => Track.fromJson(Map<String, dynamic>.from(e as Map)))
-          .where((e) => e.preview.isNotEmpty).toList();
+          .where((e) => e.id.isNotEmpty)
+          .map((e) => Track(
+            id: e.id,
+            title: e.title,
+            artist: e.artist,
+            artwork: e.artwork,
+            preview: 'https://api.audius.co/v1/tracks/${e.id}/stream',
+          )).toList();
       if (!mounted) return;
       setState(() {
         results = tracks;
         if (tracks.isEmpty) message = 'Ничего не найдено. Попробуй другой запрос.';
       });
-    } catch (_) {
-      if (mounted) setState(() => message = 'Не удалось загрузить музыку. Проверь интернет.');
+    } catch (error) {
+      if (mounted) setState(() => message = 'Не удалось связаться с Audius. Проверь интернет и попробуй ещё раз.');
     } finally {
       if (mounted) setState(() => loading = false);
     }
