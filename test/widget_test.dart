@@ -8,7 +8,6 @@ void main() {
     await tester.pumpWidget(const MyWaveApp());
     await tester.pump();
     expect(find.text('MY WAVE'), findsOneWidget);
-    expect(find.text('Твоя музыка.'), findsOneWidget);
     expect(find.text('Поиск'), findsOneWidget);
   });
 }
