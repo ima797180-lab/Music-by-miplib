@@ -89,6 +89,29 @@ jobs:
             echo "::notice::scripts/configure_android.py не найден — пропускаем"
           fi
 
+      - name: Ensure Android SDK 36
+        run: |
+          set -euo pipefail
+          sdkmanager "platforms;android-36" "build-tools;36.0.0"
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          candidates = [Path("android/app/build.gradle"), Path("android/app/build.gradle.kts")]
+          files = [p for p in candidates if p.exists()]
+          if not files:
+              raise SystemExit("Не найден android/app/build.gradle или build.gradle.kts")
+          for p in files:
+              s = p.read_text()
+              if p.suffix == ".kts":
+                  s, n = re.subn(r'compileSdk\\s*=\\s*\\d+', 'compileSdk = 36', s)
+              else:
+                  s, n = re.subn(r'compileSdk\\s+\\d+', 'compileSdk 36', s)
+              if n == 0:
+                  raise SystemExit(f"Не удалось найти compileSdk в {p}")
+              p.write_text(s)
+              print(f"{p}: compileSdk установлен в 36")
+          PY
+
       - name: Get dependencies
         run: flutter pub get
 
