@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
@@ -38,6 +39,127 @@ class Track {
     'id': id, 'title': title, 'user': {'name': artist},
     'artwork': {'150x150': artwork}, 'preview': preview,
   };
+}
+
+
+class AnimatedGlowLayer extends StatefulWidget {
+  const AnimatedGlowLayer({super.key});
+
+  @override
+  State<AnimatedGlowLayer> createState() => _AnimatedGlowLayerState();
+}
+
+class _AnimatedGlowLayerState extends State<AnimatedGlowLayer>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 18),
+  )..repeat();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _controller,
+    builder: (context, child) {
+      final t = _controller.value * 2 * math.pi;
+      return Stack(children: [
+        Positioned(
+          top: 90 + math.sin(t) * 34,
+          right: -90 + math.cos(t * .7) * 28,
+          child: _glow(const Color(0xFF7770B8), 210),
+        ),
+        Positioned(
+          bottom: 110 + math.cos(t * .8) * 38,
+          left: -125 + math.sin(t * .6) * 24,
+          child: _glow(const Color(0xFF536F91), 230),
+        ),
+      ]);
+    },
+  );
+
+  Widget _glow(Color color, double size) => IgnorePointer(
+    child: ImageFiltered(
+      imageFilter: ImageFilter.blur(sigmaX: 58, sigmaY: 58),
+      child: Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: color.withValues(alpha: .13),
+        ),
+      ),
+    ),
+  );
+}
+
+class WaveEqualizer extends StatefulWidget {
+  const WaveEqualizer({super.key, required this.playing});
+  final bool playing;
+
+  @override
+  State<WaveEqualizer> createState() => _WaveEqualizerState();
+}
+
+class _WaveEqualizerState extends State<WaveEqualizer>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 920),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.playing) _controller.repeat();
+  }
+
+  @override
+  void didUpdateWidget(covariant WaveEqualizer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.playing && !_controller.isAnimating) {
+      _controller.repeat();
+    } else if (!widget.playing && _controller.isAnimating) {
+      _controller.stop();
+      _controller.value = 0;
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: 28,
+    height: 28,
+    child: AnimatedBuilder(
+      animation: _controller,
+      builder: (context, child) => Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: List.generate(4, (index) {
+          final wave = math.sin(_controller.value * 2 * math.pi + index * 1.35);
+          final height = widget.playing ? 6 + ((wave + 1) * 7) : 5.0 + (index.isEven ? 2 : 0);
+          return Container(
+            width: 3.5,
+            height: height,
+            margin: const EdgeInsets.symmetric(horizontal: 1.2),
+            decoration: BoxDecoration(
+              color: accent.withValues(alpha: widget.playing ? .95 : .65),
+              borderRadius: BorderRadius.circular(4),
+            ),
+          );
+        }),
+      ),
+    ),
+  );
 }
 
 class MyWaveApp extends StatelessWidget {
@@ -247,13 +369,27 @@ class _WaveHomeState extends State<WaveHome> {
     extendBody: true,
     body: Stack(fit: StackFit.expand, children: [
       _wallpaper(),
+      const Positioned.fill(child: AnimatedGlowLayer()),
       Container(color: Colors.black.withValues(alpha: video == null ? 0.02 : 0.34)),
 
       SafeArea(child: Column(children: [
         _header(),
-        Expanded(child: IndexedStack(index: tab, children: [
-          _home(), _savedPage(), _profilePage(), _customPage(),
-        ])),
+        Expanded(child: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 420),
+          reverseDuration: const Duration(milliseconds: 300),
+          switchInCurve: Curves.easeOutCubic,
+          switchOutCurve: Curves.easeInCubic,
+          transitionBuilder: (child, animation) => FadeTransition(
+            opacity: animation,
+            child: SlideTransition(
+              position: Tween<Offset>(begin: const Offset(0.025, 0.015), end: Offset.zero).animate(animation),
+              child: child,
+            ),
+          ),
+          child: KeyedSubtree(key: ValueKey<int>(tab), child: [
+            _home(), _savedPage(), _profilePage(), _customPage(),
+          ][tab]),
+        )),
         if (current != null) _miniPlayer(),
         const SizedBox(height: 84),
       ])),
@@ -270,7 +406,7 @@ class _WaveHomeState extends State<WaveHome> {
     }
     return const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(
       begin: Alignment.topLeft, end: Alignment.bottomRight,
-      colors: [Color(0xFF1B1D2A), Color(0xFF0B0C11), background],
+      colors: [Color(0xFF202331), Color(0xFF101218), background],
     )));
   }
 
@@ -412,13 +548,15 @@ class _WaveHomeState extends State<WaveHome> {
     child: GestureDetector(onTap: _openPlayer, child: _glass(radius: 19,
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
       child: Row(children: [
-        const Icon(Icons.graphic_eq_rounded, color: accent, size: 25),
+        WaveEqualizer(playing: playing),
         const SizedBox(width: 10),
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(current?.title ?? '', maxLines: 1, overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-          Text(current?.artist ?? '', maxLines: 1, overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 10, color: Colors.white54)),
+          AnimatedSwitcher(duration: const Duration(milliseconds: 320), child: Text(
+            current?.title ?? '', key: ValueKey(current?.id), maxLines: 1, overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600))),
+          AnimatedSwitcher(duration: const Duration(milliseconds: 320), child: Text(
+            current?.artist ?? '', key: ValueKey('artist-${current?.id}'), maxLines: 1, overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 10, color: Colors.white54))),
         ])),
         IconButton(onPressed: () async {
           if (playing) { await audio.pause(); } else { await audio.play(); }
@@ -434,10 +572,19 @@ class _WaveHomeState extends State<WaveHome> {
           Container(width: 38, height: 4, decoration: BoxDecoration(color: Colors.white30,
             borderRadius: BorderRadius.circular(4))),
           const SizedBox(height: 23),
-          if ((current?.artwork ?? '').isNotEmpty)
-            ClipRRect(borderRadius: BorderRadius.circular(20),
-              child: Image.network(current!.artwork, width: 210, height: 210, fit: BoxFit.cover))
-          else const Icon(Icons.album_rounded, size: 145, color: accent),
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 520),
+            curve: Curves.easeOutCubic,
+            width: playing ? 226 : 210,
+            height: playing ? 226 : 210,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(24),
+              boxShadow: [BoxShadow(color: accent.withValues(alpha: playing ? .22 : .08), blurRadius: playing ? 34 : 18, spreadRadius: playing ? 2 : 0)],
+            ),
+            child: ClipRRect(borderRadius: BorderRadius.circular(24), child: (current?.artwork ?? '').isNotEmpty
+              ? Image.network(current!.artwork, fit: BoxFit.cover)
+              : const ColoredBox(color: Color(0xFF20222A), child: Icon(Icons.album_rounded, size: 110, color: accent))),
+          ),
           const SizedBox(height: 20),
           Text(current?.title ?? '', textAlign: TextAlign.center,
             style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
@@ -459,9 +606,11 @@ class _WaveHomeState extends State<WaveHome> {
             ]);
           }),
           const SizedBox(height: 8),
-          IconButton.filled(onPressed: () async {
-            if (playing) { await audio.pause(); } else { await audio.play(); }
-          }, iconSize: 34, icon: Icon(playing ? Icons.pause_rounded : Icons.play_arrow_rounded)),
+          AnimatedScale(scale: playing ? 1.06 : 1.0, duration: const Duration(milliseconds: 260), curve: Curves.easeOutBack,
+            child: IconButton.filled(onPressed: () async {
+              if (playing) { await audio.pause(); } else { await audio.play(); }
+            }, iconSize: 34, icon: AnimatedSwitcher(duration: const Duration(milliseconds: 180), child: Icon(
+              playing ? Icons.pause_rounded : Icons.play_arrow_rounded, key: ValueKey(playing)))),
           const SizedBox(height: 8),
           const Text('Доступно превью композиции', style: TextStyle(color: Colors.white38, fontSize: 11)),
         ]),
@@ -523,9 +672,16 @@ class _WaveHomeState extends State<WaveHome> {
     ClipRRect(borderRadius: BorderRadius.circular(radius), child: BackdropFilter(
       filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
       child: Container(padding: padding, decoration: BoxDecoration(
-        color: const Color(0xFF17191F).withValues(alpha: .72),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft, end: Alignment.bottomRight,
+          colors: [
+            Colors.white.withValues(alpha: .15),
+            const Color(0xFF252832).withValues(alpha: .78),
+            const Color(0xFF111319).withValues(alpha: .86),
+          ],
+        ),
         borderRadius: BorderRadius.circular(radius),
-        border: Border.all(color: Colors.white.withValues(alpha: .12)),
+        border: Border.all(color: Colors.white.withValues(alpha: .17)),
         boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 18, offset: Offset(0, 7))],
       ), child: child),
     ));
