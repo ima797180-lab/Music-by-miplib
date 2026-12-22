@@ -1,0 +1,19 @@
+name: my_wave
+description: My Wave music player
+publish_to: 'none'
+version: 2.0.0+2
+environment:
+  sdk: '>=3.4.0 <4.0.0'
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+  http: ^1.2.2
+  just_audio: ^0.9.42
+  audio_session: ^0.1.21
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+flutter:
+  uses-material-design: true
