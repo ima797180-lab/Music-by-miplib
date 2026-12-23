@@ -261,16 +261,66 @@ class _WaveHomeState extends State<WaveHome> {
   Widget _empty(String title,String sub,IconData i)=>Padding(padding:const EdgeInsets.only(top:65),child:Column(children:[
     Icon(i,size:48,color:Colors.white30),const SizedBox(height:14),Text(title,style:const TextStyle(fontSize:17,fontWeight:FontWeight.w600)),
     const SizedBox(height:7),Text(sub,textAlign:TextAlign.center,style:const TextStyle(color:Colors.white54,fontSize:12))]));
-  Widget _nav(){
-    const items=[(Icons.explore_outlined,'Поиск'),(Icons.library_music_outlined,'Моя музыка'),(Icons.person_outline,'Профиль'),(Icons.tune_rounded,'Стиль')];
-    return SafeArea(top:false,child:Padding(padding:const EdgeInsets.fromLTRB(14,0,14,9),child:_glass(radius:25,padding:const EdgeInsets.all(6),
-      child:Row(children:List.generate(items.length,(i){final selected=tab==i;return Expanded(child:GestureDetector(onTap:()=>setState(()=>tab=i),
-        child:AnimatedContainer(duration:const Duration(milliseconds:220),padding:const EdgeInsets.symmetric(vertical:10),
-          decoration:BoxDecoration(borderRadius:BorderRadius.circular(18),color:selected?Colors.white.withValues(alpha:.12):Colors.transparent,
-            border:selected?Border.all(color:Colors.white.withValues(alpha:.2)):null),
-          child:Column(mainAxisSize:MainAxisSize.min,children:[Icon(items[i].$1,size:21,color:selected?blue:Colors.white60),const SizedBox(height:4),
-            Text(items[i].$2,style:TextStyle(fontSize:9,color:selected?Colors.white:Colors.white54))])));})))));
+  Widget _nav() {
+    const items = [
+      (Icons.explore_outlined, 'Поиск'),
+      (Icons.library_music_outlined, 'Моя музыка'),
+      (Icons.person_outline, 'Профиль'),
+      (Icons.tune_rounded, 'Стиль'),
+    ];
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 0, 14, 9),
+        child: _glass(
+          radius: 25,
+          padding: const EdgeInsets.all(6),
+          child: Row(
+            children: List.generate(items.length, (i) {
+              final selected = tab == i;
+              return Expanded(
+                child: GestureDetector(
+                  onTap: () => setState(() => tab = i),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 220),
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(18),
+                      color: selected
+                          ? Colors.white.withValues(alpha: .12)
+                          : Colors.transparent,
+                      border: selected
+                          ? Border.all(color: Colors.white.withValues(alpha: .2))
+                          : null,
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          items[i].$1,
+                          size: 21,
+                          color: selected ? blue : Colors.white60,
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          items[i].$2,
+                          style: TextStyle(
+                            fontSize: 9,
+                            color: selected ? Colors.white : Colors.white54,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            }),
+          ),
+        ),
+      ),
+    );
   }
+
   Widget _glass({required Widget child,EdgeInsetsGeometry padding=const EdgeInsets.all(14),double radius=22})=>ClipRRect(
     borderRadius:BorderRadius.circular(radius),child:BackdropFilter(filter:ImageFilter.blur(sigmaX:30,sigmaY:30),
       child:Container(padding:padding,decoration:BoxDecoration(
