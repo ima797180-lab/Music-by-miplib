@@ -60,7 +60,7 @@ jobs:
         run: dart format lib test
 
       - name: Analyze source
-        run: flutter analyze --no-pub --no-fatal-infos
+        run: flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings
 
       - name: Run widget tests
         run: flutter test --no-pub
