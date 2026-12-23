@@ -321,15 +321,47 @@ class _WaveHomeState extends State<WaveHome> {
     );
   }
 
-  Widget _glass({required Widget child,EdgeInsetsGeometry padding=const EdgeInsets.all(14),double radius=22})=>ClipRRect(
-    borderRadius:BorderRadius.circular(radius),child:BackdropFilter(filter:ImageFilter.blur(sigmaX:30,sigmaY:30),
-      child:Container(padding:padding,decoration:BoxDecoration(
-        gradient:LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,colors:[
-          Colors.white.withValues(alpha:.17),const Color(0xFF83CFFF).withValues(alpha:.11),
-          const Color(0xFFB779E8).withValues(alpha:.13),Colors.white.withValues(alpha:.035)],stops:const[0,.35,.72,1]),
-        borderRadius:BorderRadius.circular(radius),border:Border.all(color:Colors.white.withValues(alpha:.27)),
-        boxShadow:[BoxShadow(color:Colors.black.withValues(alpha:.24),blurRadius:26,offset:const Offset(0,9)),
-          BoxShadow(color:blue.withValues(alpha:.04),blurRadius:25,spreadRadius:-3)],child:child))));
+  Widget _glass({
+    required Widget child,
+    EdgeInsetsGeometry padding = const EdgeInsets.all(14),
+    double radius = 22,
+  }) => ClipRRect(
+    borderRadius: BorderRadius.circular(radius),
+    child: BackdropFilter(
+      filter: ImageFilter.blur(sigmaX: 30, sigmaY: 30),
+      child: Container(
+        padding: padding,
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              Colors.white.withValues(alpha: .17),
+              const Color(0xFF83CFFF).withValues(alpha: .11),
+              const Color(0xFFB779E8).withValues(alpha: .13),
+              Colors.white.withValues(alpha: .035),
+            ],
+            stops: const [0, .35, .72, 1],
+          ),
+          borderRadius: BorderRadius.circular(radius),
+          border: Border.all(color: Colors.white.withValues(alpha: .27)),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: .24),
+              blurRadius: 26,
+              offset: const Offset(0, 9),
+            ),
+            BoxShadow(
+              color: blue.withValues(alpha: .04),
+              blurRadius: 25,
+              spreadRadius: -3,
+            ),
+          ],
+        ),
+        child: child,
+      ),
+    ),
+  );
   String _time(Duration d)=>'${d.inMinutes.remainder(60).toString().padLeft(2,'0')}:${d.inSeconds.remainder(60).toString().padLeft(2,'0')}';
 }
 
