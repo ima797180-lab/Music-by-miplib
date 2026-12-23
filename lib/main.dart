@@ -208,7 +208,7 @@ class _WaveHomeState extends State<WaveHome> {
     if(wallpaper!=null)_setting(Icons.close_rounded,'Убрать видеообои','Вернуть стандартный фон',_clearWall),
     _glass(child:const Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
       Text('ИСТОЧНИК МУЗЫКИ',style:TextStyle(color:blue,fontSize:10,letterSpacing:1.5)),SizedBox(height:9),
-      Text('Потоковое воспроизведение из каталога Audius. Apple Music, iTunes и короткие preview-фрагменты удалены.',
+      Text('Потоковое воспроизведение из открытого каталога Audius. Внешние музыкальные сервисы не открываются.',
         style:TextStyle(color:Colors.white70,height:1.5,fontSize:12))])),
   ]);
 
