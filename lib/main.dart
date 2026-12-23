@@ -20,12 +20,13 @@ const accent = Color(0xFFB7A7FF);
 const background = Color(0xFF08090C);
 
 class Track {
-  const Track({required this.id, required this.title, required this.artist, required this.artwork, required this.preview});
+  const Track({required this.id, required this.title, required this.artist, required this.artwork, required this.preview, this.isPreview = false});
   final String id;
   final String title;
   final String artist;
   final String artwork;
   final String preview;
+  final bool isPreview;
 
   factory Track.fromJson(Map<String, dynamic> json) => Track(
     id: (json['id'] ?? json['trackId'] ?? '').toString(),
@@ -33,11 +34,12 @@ class Track {
     artist: (json['user'] is Map ? (json['user']['name'] ?? 'Неизвестный исполнитель') : (json['artistName'] ?? 'Неизвестный исполнитель')).toString(),
     artwork: (json['artwork'] is Map ? (json['artwork']['150x150'] ?? json['artwork']['480x480'] ?? '') : (json['artworkUrl100'] ?? '')).toString(),
     preview: (json['preview'] ?? json['previewUrl'] ?? '').toString(),
+    isPreview: json['isPreview'] == true || json['previewUrl'] != null,
   );
 
   Map<String, dynamic> toJson() => {
     'id': id, 'title': title, 'user': {'name': artist},
-    'artwork': {'150x150': artwork}, 'preview': preview,
+    'artwork': {'150x150': artwork}, 'preview': preview, 'isPreview': isPreview,
   };
 }
 
@@ -282,7 +284,30 @@ class _WaveHomeState extends State<WaveHome> {
         // Continue with the independent public catalogue below.
       }
 
-      // Fallback: Apple iTunes Search API, no API key required.
+      // Retry the public Audius catalogue through its independent discovery node.
+      if (tracks.isEmpty) {
+        try {
+          final mirrorUri = Uri.https('discoveryprovider.audius.co', '/v1/tracks/search', {
+            'query': term, 'limit': '35', 'sort_method': 'relevant',
+          });
+          final mirrorResponse = await http.get(mirrorUri).timeout(const Duration(seconds: 15));
+          if (mirrorResponse.statusCode == 200) {
+            final mirrorPayload = jsonDecode(mirrorResponse.body) as Map<String, dynamic>;
+            final mirrorData = mirrorPayload['data'] as List? ?? [];
+            tracks = mirrorData.map((item) => Map<String, dynamic>.from(item as Map)).map((item) => Track(
+              id: (item['id'] ?? '').toString(),
+              title: (item['title'] ?? 'Без названия').toString(),
+              artist: (item['user'] is Map ? (item['user']['name'] ?? 'Неизвестный исполнитель') : 'Неизвестный исполнитель').toString(),
+              artwork: (item['artwork'] is Map ? (item['artwork']['480x480'] ?? item['artwork']['150x150'] ?? '') : '').toString(),
+              preview: Uri.https('discoveryprovider.audius.co', '/v1/tracks/${item['id']}/stream').toString(),
+            )).where((track) => track.id.isNotEmpty).toList();
+          }
+        } catch (_) {
+          // Continue to the preview-only catalogue below.
+        }
+      }
+
+      // Last fallback: Apple Search provides short previews, not full tracks.
       if (tracks.isEmpty) {
         final appleUri = Uri.https('itunes.apple.com', '/search', {
           'term': term,
@@ -662,7 +687,8 @@ class _WaveHomeState extends State<WaveHome> {
             }, iconSize: 34, icon: AnimatedSwitcher(duration: const Duration(milliseconds: 180), child: Icon(
               playing ? Icons.pause_rounded : Icons.play_arrow_rounded, key: ValueKey(playing))))),
           const SizedBox(height: 8),
-          const Text('Доступно превью композиции', style: TextStyle(color: Colors.white38, fontSize: 11)),
+          Text(current?.isPreview == true ? 'Короткое превью • Apple Music' : 'Полное воспроизведение • Audius',
+            style: const TextStyle(color: Colors.white38, fontSize: 11)),
         ]),
       )));
   }
@@ -742,23 +768,24 @@ class _WaveHomeState extends State<WaveHome> {
 
   Widget _glass({required Widget child, EdgeInsetsGeometry padding = const EdgeInsets.all(12), double radius = 20}) =>
     ClipRRect(borderRadius: BorderRadius.circular(radius), child: BackdropFilter(
-      filter: ImageFilter.blur(sigmaX: 34, sigmaY: 34),
+      filter: ImageFilter.blur(sigmaX: 42, sigmaY: 42),
       child: Container(
         padding: padding,
         decoration: BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topLeft, end: Alignment.bottomRight,
             colors: [
-              Colors.white.withValues(alpha: .105),
-              const Color(0xFF7C8298).withValues(alpha: .14),
-              const Color(0xFF111319).withValues(alpha: .24),
+              const Color(0xFF9AD8FF).withValues(alpha: .16),
+              const Color(0xFF445A78).withValues(alpha: .20),
+              const Color(0xFF4D174F).withValues(alpha: .25),
             ],
             stops: const [0, .48, 1],
           ),
           borderRadius: BorderRadius.circular(radius),
-          border: Border.all(color: Colors.white.withValues(alpha: .29), width: 1.1),
+          border: Border.all(color: Colors.white.withValues(alpha: .34), width: 1.15),
           boxShadow: [
-            BoxShadow(color: Colors.black.withValues(alpha: .22), blurRadius: 24, offset: const Offset(0, 9)),
+            BoxShadow(color: Colors.black.withValues(alpha: .28), blurRadius: 28, offset: const Offset(0, 10)),
+            BoxShadow(color: const Color(0xFF83CFFF).withValues(alpha: .055), blurRadius: 26, spreadRadius: -3),
             BoxShadow(color: Colors.white.withValues(alpha: .045), blurRadius: 1, spreadRadius: .5),
           ],
         ),
