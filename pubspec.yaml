@@ -13,6 +13,7 @@ dependencies:
   just_audio: ^0.9.46
   image_picker: ^1.1.2
   video_player: ^2.9.2
+  url_launcher: ^6.3.1
   path_provider: ^2.1.5
   shared_preferences: ^2.3.2
 
