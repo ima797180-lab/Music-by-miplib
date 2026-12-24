@@ -28,6 +28,20 @@ class Track {
     (m['id']??'').toString(),(m['title']??'').toString(),(m['artist']??'').toString(),
     (m['cover']??'').toString(),(m['url']??'').toString(),
     m['duration'] is num ? (m['duration'] as num).toInt() : 0);
+  factory Track.freeToUse(Map<String,dynamic> m) {
+    final artists=m['artists'] as List? ?? [];
+    var artist='Независимый артист';
+    if(artists.isNotEmpty) {
+      final first=artists.first;
+      if(first is List && first.length>1 && first[1] is Map) artist=(first[1]['name']??artist).toString();
+      else if(first is Map) artist=(first['name']??artist).toString();
+    }
+    final files=m['files'] is Map ? Map<String,dynamic>.from(m['files']) : <String,dynamic>{};
+    final art=m['thumbnails'] is Map ? Map<String,dynamic>.from(m['thumbnails']) : <String,dynamic>{};
+    return Track('ftu:${m['id']??''}',(m['title']??'Без названия').toString(),artist,
+      (art['md']??art['sm']??'').toString(),(files['mp3']??'').toString(),
+      m['duration'] is num ? (m['duration'] as num).round() : 0);
+  }
   Map<String,dynamic> json()=>{'id':id,'title':title,'artist':artist,'cover':cover,'url':url,'duration':duration};
 }
 
@@ -49,6 +63,9 @@ class _WaveHomeState extends State<WaveHome> {
   List<Track> found=[], saved=[];
   Track? current; VideoPlayerController? wallpaper;
   String wallPath='', profile='Мой профиль', error='';
+  double glassStrength=.17, glassBlur=30;
+  int themePreset=0;
+  bool animationsEnabled=true;
   bool loading=false, playing=false; int tab=0;
 
   @override void initState(){super.initState();
@@ -60,6 +77,8 @@ class _WaveHomeState extends State<WaveHome> {
     try{saved=(jsonDecode(p.getString('saved_tracks')??'[]') as List)
       .map((e)=>Track.saved(Map<String,dynamic>.from(e as Map))).toList();}catch(_){saved=[];}
     profile=p.getString('profile')??'Мой профиль'; wallPath=p.getString('wallpaper')??'';
+    glassStrength=p.getDouble('glass_strength')??.17; glassBlur=p.getDouble('glass_blur')??30;
+    themePreset=p.getInt('theme_preset')??0; animationsEnabled=p.getBool('animations_enabled')??true;
     if(wallPath.isNotEmpty && File(wallPath).existsSync()) await _setWall(wallPath,save:false);
     if(mounted)setState((){});
   }
@@ -68,20 +87,34 @@ class _WaveHomeState extends State<WaveHome> {
     final term=value.trim(); if(term.isEmpty||loading)return;
     FocusScope.of(context).unfocus();
     setState(()=>{loading=true,error='',found=<Track>[],tab=0});
-    try{
+    try {
+      final freeUri=Uri.https('api.freetouse.com','/v3/music/tracks/search',
+        {'query':term,'limit':'30','order':'plays','sort':'desc'});
+      final freeResponse=await http.get(freeUri).timeout(const Duration(seconds:18));
+      if(freeResponse.statusCode==200) {
+        final body=jsonDecode(freeResponse.body) as Map<String,dynamic>;
+        final tracks=(body['data'] as List? ??[])
+          .map((e)=>Track.freeToUse(Map<String,dynamic>.from(e as Map)))
+          .where((t)=>t.id!='ftu:' && t.url.isNotEmpty).toList();
+        if(mounted && tracks.isNotEmpty) {setState(()=>{found=tracks,error=''});return;}
+      }
       final uri=Uri.https('discoveryprovider.audius.co','/v1/tracks/search',
         {'query':term,'limit':'30','sort_method':'relevant'});
       final r=await http.get(uri).timeout(const Duration(seconds:20));
-      if(r.statusCode!=200)throw HttpException('Каталог недоступен: HTTP ${r.statusCode}');
+      if(r.statusCode!=200)throw HttpException('Музыкальные каталоги временно недоступны (HTTP ${r.statusCode})');
       final body=jsonDecode(r.body) as Map<String,dynamic>;
       final tracks=(body['data'] as List? ??[])
-        .map((e)=>Track.api(Map<String,dynamic>.from(e as Map)))
-        .where((t)=>t.id.isNotEmpty).toList();
-      if(mounted)setState(()=>{found=tracks,error=tracks.isEmpty?'Ничего не найдено. Попробуй другой запрос.':''});
-    }on SocketException{if(mounted)setState(()=>error='Нет соединения. Проверь интернет.');}
-    on HttpException catch(e){if(mounted)setState(()=>error=e.message);}
-    catch(_){if(mounted)setState(()=>error='Музыкальный каталог сейчас недоступен.');}
-    finally{if(mounted)setState(()=>loading=false);}
+        .map((e)=>Track.api(Map<String,dynamic>.from(e as Map))).where((t)=>t.id.isNotEmpty).toList();
+      if(mounted)setState(()=>{found=tracks,error:tracks.isEmpty?'Ничего не найдено. Попробуй другой запрос.':''});
+    } on SocketException {if(mounted)setState(()=>error='Нет соединения. Проверь интернет.');}
+    on HttpException catch(e) {if(mounted)setState(()=>error=e.message);}
+    catch(_) {if(mounted)setState(()=>error='Музыкальный каталог сейчас недоступен. Попробуй ещё раз.');}
+    finally {if(mounted)setState(()=>loading=false);}
+  }
+  Future<void> _saveStyle() async {
+    final p=await SharedPreferences.getInstance();
+    await p.setDouble('glass_strength',glassStrength); await p.setDouble('glass_blur',glassBlur);
+    await p.setInt('theme_preset',themePreset); await p.setBool('animations_enabled',animationsEnabled);
   }
 
   Future<void> _play(Track t) async {
@@ -152,9 +185,14 @@ class _WaveHomeState extends State<WaveHome> {
   Widget _background(){
     final v=wallpaper;if(v!=null&&v.value.isInitialized)
       return FittedBox(fit:BoxFit.cover,child:SizedBox(width:v.value.size.width,height:v.value.size.height,child:VideoPlayer(v)));
-    return const DecoratedBox(decoration:BoxDecoration(gradient:LinearGradient(
+    final palettes=[
+      const [Color(0xFF1A3043),Color(0xFF10131C),Color(0xFF291735),bg],
+      const [Color(0xFF352044),Color(0xFF17111F),Color(0xFF432238),bg],
+      const [Color(0xFF123C3B),Color(0xFF0D171B),Color(0xFF172E42),bg],
+    ];
+    return DecoratedBox(decoration:BoxDecoration(gradient:LinearGradient(
       begin:Alignment.topLeft,end:Alignment.bottomRight,
-      colors:[Color(0xFF1A3043),Color(0xFF10131C),Color(0xFF291735),bg],stops:[0,.38,.75,1])));
+      colors:palettes[themePreset.clamp(0,2)],stops:const [0,.38,.75,1])));
   }
   Widget _page()=>tab==0?_discover():tab==1?_library():tab==2?_profilePage():_settings();
 
@@ -201,16 +239,47 @@ class _WaveHomeState extends State<WaveHome> {
     const SizedBox(height:12),_setting(Icons.library_music_outlined,'Сохранённые треки','${saved.length} композиций',()=>setState(()=>tab=1)),
     _setting(Icons.wallpaper_outlined,'Живые обои','Выбрать видео из галереи',_pickWall),
   ]);
-  Widget _settings()=>ListView(padding:const EdgeInsets.all(20),children:[
-    const Text('Настройки',style:TextStyle(fontSize:29,fontWeight:FontWeight.w700)),
-    const SizedBox(height:8),const Text('Внешний вид и фон приложения',style:TextStyle(color:Colors.white54)),
-    const SizedBox(height:22),_setting(Icons.video_library_outlined,'Выбрать видеообои','Видео из галереи телефона',_pickWall),
-    if(wallpaper!=null)_setting(Icons.close_rounded,'Убрать видеообои','Вернуть стандартный фон',_clearWall),
+  Widget _settings()=>ListView(padding:const EdgeInsets.fromLTRB(20,18,20,34),children:[
+    const Text('Стиль и эффекты',style:TextStyle(fontSize:29,fontWeight:FontWeight.w700,letterSpacing:-.8)),
+    const SizedBox(height:7),const Text('Настрой интерфейс под себя',style:TextStyle(color:Colors.white54)),
+    const SizedBox(height:22),
+    _glass(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+      const Text('ЦВЕТОВАЯ АТМОСФЕРА',style:TextStyle(color:blue,fontSize:10,letterSpacing:1.5)),
+      const SizedBox(height:14),
+      Row(children:[
+        _paletteChoice(0,'Arctic',[const Color(0xFF1A3043),const Color(0xFF9BD5FF)]),
+        const SizedBox(width:9),_paletteChoice(1,'Violet',[const Color(0xFF432238),const Color(0xFFC69AFF)]),
+        const SizedBox(width:9),_paletteChoice(2,'Ocean',[const Color(0xFF123C3B),const Color(0xFF78E0D0)]),
+      ]),
+      const SizedBox(height:20),
+      Row(children:[const Expanded(child:Text('Плотность стекла',style:TextStyle(fontSize:13))),Text('${(glassStrength*100).round()}%',style:const TextStyle(color:blue,fontSize:12))]),
+      Slider(value:glassStrength,min:.06,max:.30,onChanged:(v){setState(()=>glassStrength=v);_saveStyle();}),
+      Row(children:[const Expanded(child:Text('Размытие фона',style:TextStyle(fontSize:13))),Text('${glassBlur.round()} px',style:const TextStyle(color:blue,fontSize:12))]),
+      Slider(value:glassBlur,min:8,max:42,onChanged:(v){setState(()=>glassBlur=v);_saveStyle();}),
+      SwitchListTile.adaptive(contentPadding:EdgeInsets.zero,value:animationsEnabled,activeColor:blue,
+        title:const Text('Плавные анимации',style:TextStyle(fontSize:13)),
+        subtitle:const Text('Переходы и микроэффекты',style:TextStyle(fontSize:11,color:Colors.white54)),
+        onChanged:(v){setState(()=>animationsEnabled=v);_saveStyle();}),
+    ])),
+    const SizedBox(height:12),_setting(Icons.video_library_outlined,'Живые обои','Выбрать видео из галереи',_pickWall),
+    if(wallpaper!=null)_setting(Icons.close_rounded,'Убрать видеообои','Вернуть градиентный фон',_clearWall),
+    const SizedBox(height:12),
     _glass(child:const Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-      Text('ИСТОЧНИК МУЗЫКИ',style:TextStyle(color:blue,fontSize:10,letterSpacing:1.5)),SizedBox(height:9),
-      Text('Потоковое воспроизведение из открытого каталога Audius. Внешние музыкальные сервисы не открываются.',
-        style:TextStyle(color:Colors.white70,height:1.5,fontSize:12))])),
+      Text('МУЗЫКАЛЬНЫЕ ИСТОЧНИКИ',style:TextStyle(color:blue,fontSize:10,letterSpacing:1.5)),
+      SizedBox(height:9),Text('Free To Use — основной каталог полноформатной музыки с открытой лицензией. Если там нет результата, поиск переключается на Audius.',
+        style:TextStyle(color:Colors.white70,height:1.5,fontSize:12)),
+    ])),
   ]);
+
+  Widget _paletteChoice(int index,String name,List<Color> colors)=>Expanded(child:
+    GestureDetector(onTap:(){setState(()=>themePreset=index);_saveStyle();},
+      child:AnimatedContainer(duration:Duration(milliseconds:animationsEnabled?260:0),
+        padding:const EdgeInsets.all(10),decoration:BoxDecoration(
+          borderRadius:BorderRadius.circular(16),gradient:LinearGradient(colors:colors),
+          border:Border.all(color:themePreset==index?Colors.white:Colors.white24,width:themePreset==index?2:1)),
+        child:Column(children:[Icon(themePreset==index?Icons.check_circle:Icons.circle_outlined,color:Colors.white,size:18),
+          const SizedBox(height:7),Text(name,style:const TextStyle(fontSize:10,fontWeight:FontWeight.w600))]))));
+
 
   Widget _trackTile(Track t){
     final active=current?.id==t.id, marked=saved.any((e)=>e.id==t.id);
@@ -247,7 +316,7 @@ class _WaveHomeState extends State<WaveHome> {
             child:Container(width:68,height:68,decoration:BoxDecoration(shape:BoxShape.circle,gradient:const LinearGradient(colors:[blue,violet]),
               boxShadow:[BoxShadow(color:blue.withValues(alpha:.22),blurRadius:28)]),
               child:Icon(on?Icons.pause_rounded:Icons.play_arrow_rounded,color:bg,size:35)));}),
-        const SizedBox(height:14),const Text('Полное воспроизведение • Audius',style:TextStyle(color:Colors.white38,fontSize:10)),
+        const SizedBox(height:14),const Text(current!.id.startsWith('ftu:') ? 'Полный трек • Free To Use' : 'Потоковое воспроизведение • Audius',style:TextStyle(color:Colors.white38,fontSize:10)),
       ])))));
   Widget _cover(Track t,double size)=>ClipRRect(borderRadius:BorderRadius.circular(13),child:t.cover.isEmpty
     ?SizedBox(width:size,height:size,child:const ColoredBox(color:Color(0xFF1B2A38),child:Icon(Icons.album_rounded,color:blue)))
@@ -328,7 +397,7 @@ class _WaveHomeState extends State<WaveHome> {
   }) => ClipRRect(
     borderRadius: BorderRadius.circular(radius),
     child: BackdropFilter(
-      filter: ImageFilter.blur(sigmaX: 30, sigmaY: 30),
+      filter: ImageFilter.blur(sigmaX: glassBlur, sigmaY: glassBlur),
       child: Container(
         padding: padding,
         decoration: BoxDecoration(
@@ -336,10 +405,10 @@ class _WaveHomeState extends State<WaveHome> {
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
             colors: [
-              Colors.white.withValues(alpha: .17),
-              const Color(0xFF83CFFF).withValues(alpha: .11),
-              const Color(0xFFB779E8).withValues(alpha: .13),
-              Colors.white.withValues(alpha: .035),
+              Colors.white.withValues(alpha: glassStrength),
+              const Color(0xFF83CFFF).withValues(alpha: glassStrength*.65),
+              const Color(0xFFB779E8).withValues(alpha: glassStrength*.75),
+              Colors.white.withValues(alpha: glassStrength*.20),
             ],
             stops: const [0, .35, .72, 1],
           ),
