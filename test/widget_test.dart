@@ -7,7 +7,8 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     await tester.pumpWidget(const MyWave());
     await tester.pump();
-    expect(find.text('MY WAVE'), findsOneWidget);
+    expect(find.text('my wave'), findsOneWidget);
+    expect(find.text('Найди свой звук'), findsOneWidget);
     expect(find.text('Поиск'), findsOneWidget);
   });
 }
