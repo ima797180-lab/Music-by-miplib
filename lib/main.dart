@@ -8,6 +8,7 @@ import 'package:just_audio/just_audio.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:video_player/video_player.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 void main() { WidgetsFlutterBinding.ensureInitialized(); runApp(const MyWave()); }
 const bg = Color(0xFF080A10), blue = Color(0xFF9BD5FF), violet = Color(0xFFC69AFF);
@@ -58,8 +59,9 @@ class WaveHome extends StatefulWidget {
   const WaveHome({super.key});
   @override State<WaveHome> createState()=>_WaveHomeState();
 }
-class _WaveHomeState extends State<WaveHome> {
+class _WaveHomeState extends State<WaveHome> with SingleTickerProviderStateMixin {
   final q=TextEditingController(), audio=AudioPlayer(), picker=ImagePicker();
+  late final AnimationController vinylController;
   List<Track> found=[], saved=[];
   Track? current; VideoPlayerController? wallpaper;
   String wallPath='', profile='Мой профиль', error='';
@@ -69,7 +71,8 @@ class _WaveHomeState extends State<WaveHome> {
   bool loading=false, playing=false; int tab=0;
 
   @override void initState(){super.initState();
-    audio.playerStateStream.listen((s){if(mounted)setState(()=>playing=s.playing);});
+    vinylController=AnimationController(vsync:this,duration:const Duration(seconds:12));
+    audio.playerStateStream.listen((s){if(s.playing){if(!vinylController.isAnimating)vinylController.repeat();}else{vinylController.stop(canceled:false);} if(mounted)setState(()=>playing=s.playing);});
     _restore();
   }
   Future<void> _restore() async {
@@ -161,7 +164,7 @@ class _WaveHomeState extends State<WaveHome> {
     if(v==null||v.isEmpty)return;final p=await SharedPreferences.getInstance();
     await p.setString('profile',v);if(mounted)setState(()=>profile=v);
   }
-  @override void dispose(){q.dispose();audio.dispose();wallpaper?.dispose();super.dispose();}
+  @override void dispose(){q.dispose();audio.dispose();vinylController.dispose();wallpaper?.dispose();super.dispose();}
 
   @override Widget build(BuildContext context)=>Scaffold(
     extendBody:true,backgroundColor:bg,
@@ -173,7 +176,7 @@ class _WaveHomeState extends State<WaveHome> {
           const Text('my wave',style:TextStyle(fontSize:24,fontWeight:FontWeight.w700,letterSpacing:-1)),
           const Spacer(),Text(['DISCOVER','LIBRARY','PROFILE','SETTINGS'][tab],
             style:TextStyle(fontSize:9,letterSpacing:2,color:Colors.white.withValues(alpha:.5)))])),
-        Expanded(child:AnimatedSwitcher(duration:const Duration(milliseconds:330),
+        Expanded(child:AnimatedSwitcher(duration:Duration(milliseconds:animationsEnabled?380:0),
           transitionBuilder:(c,a)=>FadeTransition(opacity:a,child:SlideTransition(
             position:Tween<Offset>(begin:const Offset(0,.02),end:Offset.zero).animate(a),child:c)),
           child:KeyedSubtree(key:ValueKey(tab),child:_page()))),
@@ -192,7 +195,7 @@ class _WaveHomeState extends State<WaveHome> {
     ];
     return DecoratedBox(decoration:BoxDecoration(gradient:LinearGradient(
       begin:Alignment.topLeft,end:Alignment.bottomRight,
-      colors:palettes[themePreset.clamp(0,2)],stops:const [0,.38,.75,1])));
+      colors:palettes[themePreset.clamp(0,2).toInt()],stops:const [0,.38,.75,1])));
   }
   Widget _page()=>tab==0?_discover():tab==1?_library():tab==2?_profilePage():_settings();
 
@@ -316,11 +319,19 @@ class _WaveHomeState extends State<WaveHome> {
             child:Container(width:68,height:68,decoration:BoxDecoration(shape:BoxShape.circle,gradient:const LinearGradient(colors:[blue,violet]),
               boxShadow:[BoxShadow(color:blue.withValues(alpha:.22),blurRadius:28)]),
               child:Icon(on?Icons.pause_rounded:Icons.play_arrow_rounded,color:bg,size:35)));}),
-        const SizedBox(height:14),const Text(current!.id.startsWith('ftu:') ? 'Полный трек • Free To Use' : 'Потоковое воспроизведение • Audius',style:TextStyle(color:Colors.white38,fontSize:10)),
+        const SizedBox(height:14),
+        if(current!.id.startsWith('ftu:'))
+          TextButton.icon(onPressed:()=>launchUrl(Uri.parse('https://freetouse.com')),
+            icon:const Icon(Icons.open_in_new,size:13),label:const Text('Free To Use • лицензия и авторство',style:TextStyle(fontSize:10)),
+            style:TextButton.styleFrom(foregroundColor:Colors.white54))
+        else const Text('Потоковое воспроизведение • Audius',style:TextStyle(color:Colors.white38,fontSize:10)),
       ])))));
-  Widget _cover(Track t,double size)=>ClipRRect(borderRadius:BorderRadius.circular(13),child:t.cover.isEmpty
-    ?SizedBox(width:size,height:size,child:const ColoredBox(color:Color(0xFF1B2A38),child:Icon(Icons.album_rounded,color:blue)))
-    :Image.network(t.cover,width:size,height:size,fit:BoxFit.cover,errorBuilder:(_,__,___)=>SizedBox(width:size,height:size,child:const ColoredBox(color:Color(0xFF1B2A38),child:Icon(Icons.album_rounded,color:blue)))));
+  Widget _cover(Track t,double size) {
+    final art=ClipRRect(borderRadius:BorderRadius.circular(13),child:t.cover.isEmpty
+      ?SizedBox(width:size,height:size,child:const ColoredBox(color:Color(0xFF1B2A38),child:Icon(Icons.album_rounded,color:blue)))
+      :Image.network(t.cover,width:size,height:size,fit:BoxFit.cover,errorBuilder:(_,__,___)=>SizedBox(width:size,height:size,child:const ColoredBox(color:Color(0xFF1B2A38),child:Icon(Icons.album_rounded,color:blue)))));
+    return current?.id==t.id && playing ? RotationTransition(turns:vinylController,child:art) : art;
+  }
   Widget _setting(IconData i,String title,String sub,VoidCallback fn)=>Padding(padding:const EdgeInsets.only(bottom:9),
     child:_glass(radius:18,padding:const EdgeInsets.symmetric(horizontal:14,vertical:13),child:InkWell(onTap:fn,child:Row(children:[
       Icon(i,color:blue),const SizedBox(width:13),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
@@ -351,7 +362,7 @@ class _WaveHomeState extends State<WaveHome> {
                 child: GestureDetector(
                   onTap: () => setState(() => tab = i),
                   child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 220),
+                    duration: Duration(milliseconds: animationsEnabled ? 260 : 0),
                     padding: const EdgeInsets.symmetric(vertical: 10),
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(18),
