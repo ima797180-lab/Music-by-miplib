@@ -349,9 +349,7 @@ class _WaveHomeState extends State<WaveHome> with SingleTickerProviderStateMixin
           const SizedBox(width:24),
           StreamBuilder<PlayerState>(stream:audio.playerStateStream,builder:(ctx,s){
           final on=s.data?.playing??false;return GestureDetector(onTap:()async{on?await audio.pause():await audio.play();},
-            child:Container(width:68,height:68,decoration:BoxDecoration(shape:BoxShape.circle,gradient:const LinearGradient(colors:[blue,violet]),
-              boxShadow:[BoxShadow(color:blue.withValues(alpha:.22),blurRadius:28)]),
-              child:Icon(on?Icons.pause_rounded:Icons.play_arrow_rounded,color:bg,size:35)));}),
+            child:_liquidPlayButton(on));}),
           const SizedBox(width:24),IconButton(onPressed:_nextTrack,icon:const Icon(Icons.skip_next_rounded,size:34)),
         ]),
         const SizedBox(height:14),
@@ -442,36 +440,120 @@ class _WaveHomeState extends State<WaveHome> with SingleTickerProviderStateMixin
     borderRadius: BorderRadius.circular(radius),
     child: BackdropFilter(
       filter: ImageFilter.blur(sigmaX: glassBlur, sigmaY: glassBlur),
+      child: Stack(
+        children: [
+          // A clear, cool-tinted lens: the background remains visible underneath.
+          Positioned.fill(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    Colors.white.withValues(alpha: glassStrength * .72),
+                    const Color(0xFFB8DFFF).withValues(alpha: glassStrength * .24),
+                    const Color(0xFFB58BFF).withValues(alpha: glassStrength * .18),
+                    Colors.white.withValues(alpha: glassStrength * .10),
+                  ],
+                  stops: const [0, .30, .72, 1],
+                ),
+              ),
+            ),
+          ),
+          // Soft reflected light and the fine bright edge seen on Liquid Glass.
+          Positioned.fill(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Colors.white.withValues(alpha: .19),
+                    Colors.white.withValues(alpha: .025),
+                    Colors.black.withValues(alpha: .10),
+                  ],
+                  stops: const [0, .16, 1],
+                ),
+                borderRadius: BorderRadius.circular(radius),
+                border: Border.all(
+                  color: Colors.white.withValues(alpha: .30),
+                  width: 1,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: .25),
+                    blurRadius: 28,
+                    offset: const Offset(0, 10),
+                  ),
+                  BoxShadow(
+                    color: const Color(0xFFB8DFFF).withValues(alpha: .07),
+                    blurRadius: 22,
+                    spreadRadius: -5,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          // Narrow top rim catches light; the lower rim gives the glass depth.
+          Positioned(
+            left: radius * .65,
+            right: radius * .65,
+            top: 1,
+            child: IgnorePointer(
+              child: Container(
+                height: 1,
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [
+                      Colors.white.withValues(alpha: 0),
+                      Colors.white.withValues(alpha: .68),
+                      Colors.white.withValues(alpha: .12),
+                      Colors.white.withValues(alpha: 0),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Padding(padding: padding, child: child),
+        ],
+      ),
+    ),
+  );
+
+  Widget _liquidPlayButton(bool on) => ClipOval(
+    child: BackdropFilter(
+      filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
       child: Container(
-        padding: padding,
+        width: 68,
+        height: 68,
         decoration: BoxDecoration(
+          shape: BoxShape.circle,
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
             colors: [
-              Colors.white.withValues(alpha: glassStrength),
-              const Color(0xFF83CFFF).withValues(alpha: glassStrength*.65),
-              const Color(0xFFB779E8).withValues(alpha: glassStrength*.75),
-              Colors.white.withValues(alpha: glassStrength*.20),
+              Colors.white.withValues(alpha: .72),
+              const Color(0xFFB8DFFF).withValues(alpha: .34),
+              const Color(0xFFC49AFF).withValues(alpha: .26),
+              Colors.white.withValues(alpha: .12),
             ],
-            stops: const [0, .35, .72, 1],
           ),
-          borderRadius: BorderRadius.circular(radius),
-          border: Border.all(color: Colors.white.withValues(alpha: .27)),
+          border: Border.all(color: Colors.white.withValues(alpha: .72), width: 1.2),
           boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: .24),
-              blurRadius: 26,
-              offset: const Offset(0, 9),
-            ),
-            BoxShadow(
-              color: blue.withValues(alpha: .04),
-              blurRadius: 25,
-              spreadRadius: -3,
-            ),
+            BoxShadow(color: blue.withValues(alpha: .18), blurRadius: 26, spreadRadius: 1),
+            BoxShadow(color: Colors.black.withValues(alpha: .28), blurRadius: 16, offset: const Offset(0, 7)),
           ],
         ),
-        child: child,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            Positioned(top: 3, left: 12, right: 12,
+              child: Container(height: 1.2, decoration: BoxDecoration(
+                gradient: LinearGradient(colors: [Colors.transparent, Colors.white.withValues(alpha: .9), Colors.transparent])))),
+            Icon(on ? Icons.pause_rounded : Icons.play_arrow_rounded, color: const Color(0xFF10131A), size: 35),
+          ],
+        ),
       ),
     ),
   );
