@@ -63,6 +63,7 @@ class _WaveHomeState extends State<WaveHome> with SingleTickerProviderStateMixin
   final q=TextEditingController(), audio=AudioPlayer(), picker=ImagePicker();
   late final AnimationController vinylController;
   List<Track> found=[], saved=[], queue=[];
+  final List<String> wallChoices=[];
   int queueIndex=-1;
   Track? current; VideoPlayerController? wallpaper;
   String wallPath='', profile='Мой профиль', error='';
@@ -83,6 +84,8 @@ class _WaveHomeState extends State<WaveHome> with SingleTickerProviderStateMixin
     try{saved=(jsonDecode(p.getString('saved_tracks')??'[]') as List)
       .map((e)=>Track.saved(Map<String,dynamic>.from(e as Map))).toList();}catch(_){saved=[];}
     profile=p.getString('profile')??'Мой профиль'; wallPath=p.getString('wallpaper')??'';
+    try{wallChoices.addAll((jsonDecode(p.getString('wallpaper_choices')??'[]') as List).map((e)=>e.toString()).where((e)=>File(e).existsSync()));}catch(_){}
+    if(wallPath.isNotEmpty && File(wallPath).existsSync() && !wallChoices.contains(wallPath))wallChoices.insert(0,wallPath);
     glassStrength=p.getDouble('glass_strength')??.17; glassBlur=p.getDouble('glass_blur')??30;
     themePreset=p.getInt('theme_preset')??0; animationsEnabled=p.getBool('animations_enabled')??true;
     if(wallPath.isNotEmpty && File(wallPath).existsSync()) await _setWall(wallPath,save:false);
@@ -130,14 +133,14 @@ class _WaveHomeState extends State<WaveHome> with SingleTickerProviderStateMixin
     }catch(_){if(mounted)setState(()=>error='Не удалось запустить поток. Попробуй другой трек.');}
   }
   Future<void> _nextTrack() async {
-    if(queue.isEmpty||queueIndex<0||queueIndex>=queue.length-1)return;
-    queueIndex++; final t=queue[queueIndex];
+    if(queue.isEmpty||queueIndex<0)return;
+    queueIndex=(queueIndex+1)%queue.length; final t=queue[queueIndex];
     try{setState(()=>current=t);await audio.setUrl(t.url);await audio.play();}
     catch(_){if(mounted)setState(()=>error='Не удалось включить следующий трек.');}
   }
   Future<void> _previousTrack() async {
-    if(queue.isEmpty||queueIndex<=0)return;
-    queueIndex--; final t=queue[queueIndex];
+    if(queue.isEmpty||queueIndex<0)return;
+    queueIndex=(queueIndex-1+queue.length)%queue.length; final t=queue[queueIndex];
     try{setState(()=>current=t);await audio.setUrl(t.url);await audio.play();}
     catch(_){if(mounted)setState(()=>error='Не удалось включить предыдущий трек.');}
   }
@@ -152,7 +155,7 @@ class _WaveHomeState extends State<WaveHome> with SingleTickerProviderStateMixin
       final f=await picker.pickVideo(source:ImageSource.gallery); if(f==null)return;
       final d=await getApplicationSupportDirectory();
       final ext=f.path.contains('.')?f.path.split('.').last:'mp4';
-      final copy=await File(f.path).copy('${d.path}/my_wave_wallpaper.$ext');
+      final copy=await File(f.path).copy('${d.path}/my_wave_wallpaper_${DateTime.now().millisecondsSinceEpoch}.$ext');
       await _setWall(copy.path);
     }catch(_){if(mounted)setState(()=>error='Не удалось открыть видео.');}
   }
@@ -161,8 +164,8 @@ class _WaveHomeState extends State<WaveHome> with SingleTickerProviderStateMixin
     try{
       await next.initialize();await next.setLooping(true);await next.setVolume(0);await next.play();
       final old=wallpaper;if(!mounted){await next.dispose();return;}
-      setState(() { wallpaper=next; wallPath=path; });await old?.dispose();
-      if(save){final p=await SharedPreferences.getInstance();await p.setString('wallpaper',path);}
+      setState(() { wallpaper=next; wallPath=path; if(!wallChoices.contains(path))wallChoices.insert(0,path); });await old?.dispose();
+      if(save){final p=await SharedPreferences.getInstance();await p.setString('wallpaper',path);await p.setString('wallpaper_choices',jsonEncode(wallChoices));}
     }catch(_){await next.dispose();rethrow;}
   }
   Future<void> _clearWall() async {
@@ -278,7 +281,7 @@ class _WaveHomeState extends State<WaveHome> with SingleTickerProviderStateMixin
         subtitle:const Text('Переходы и микроэффекты',style:TextStyle(fontSize:11,color:Colors.white54)),
         onChanged:(v){setState(()=>animationsEnabled=v);_saveStyle();}),
     ])),
-    const SizedBox(height:12),_setting(Icons.video_library_outlined,'Живые обои','Выбрать видео из галереи',_pickWall),
+    const SizedBox(height:12),_wallpaperLibrary(),
     if(wallpaper!=null)_setting(Icons.close_rounded,'Убрать видеообои','Вернуть градиентный фон',_clearWall),
     const SizedBox(height:12),
     _glass(child:const Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
@@ -287,6 +290,37 @@ class _WaveHomeState extends State<WaveHome> with SingleTickerProviderStateMixin
         style:TextStyle(color:Colors.white70,height:1.5,fontSize:12)),
     ])),
   ]);
+
+  Widget _wallpaperLibrary()=>_glass(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+    Row(children:[const Expanded(child:Text('ЖИВЫЕ ОБОИ',style:TextStyle(color:blue,fontSize:10,letterSpacing:1.5))),
+      IconButton(onPressed:_pickWall,tooltip:'Добавить видео',icon:const Icon(Icons.add_circle_outline,color:blue))]),
+    const SizedBox(height:5),
+    const Text('Выбирай анимированный фон. Добавленные видео останутся здесь.',style:TextStyle(color:Colors.white60,fontSize:12,height:1.4)),
+    const SizedBox(height:13),
+    if(wallChoices.isEmpty) _setting(Icons.video_library_outlined,'Добавить видео','Выбрать из галереи телефона',_pickWall),
+    ...wallChoices.map((path){
+      final active=path==wallPath;
+      final name=path.split('/').last;
+      return Padding(padding:const EdgeInsets.only(bottom:8),child:InkWell(
+        onTap:active?null:()=>_setWall(path),
+        borderRadius:BorderRadius.circular(14),
+        child:Container(padding:const EdgeInsets.symmetric(horizontal:11,vertical:10),
+          decoration:BoxDecoration(borderRadius:BorderRadius.circular(14),
+            color:active?blue.withValues(alpha:.13):Colors.white.withValues(alpha:.045),
+            border:Border.all(color:active?blue.withValues(alpha:.55):Colors.white.withValues(alpha:.10))),
+          child:Row(children:[
+            Container(width:40,height:40,decoration:BoxDecoration(borderRadius:BorderRadius.circular(11),
+              gradient:const LinearGradient(colors:[Color(0xFF252B43),Color(0xFF684E83)])),
+              child:Icon(active?Icons.play_circle_fill_rounded:Icons.movie_outlined,color:Colors.white70)),
+            const SizedBox(width:11),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+              Text(name,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:12,fontWeight:FontWeight.w600)),
+              const SizedBox(height:3),Text(active?'Сейчас установлены':'Нажми, чтобы установить',style:TextStyle(fontSize:10,color:active?blue:Colors.white54))])),
+            if(active)const Icon(Icons.check_circle_rounded,color:blue,size:19)
+            else const Icon(Icons.chevron_right_rounded,color:Colors.white38),
+          ])),
+      ));
+    }),
+  ]));
 
   Widget _paletteChoice(int index,String name,List<Color> colors)=>Expanded(child:
     GestureDetector(onTap:(){setState(()=>themePreset=index);_saveStyle();},
