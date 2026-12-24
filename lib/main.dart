@@ -22,7 +22,7 @@ class Track {
     return Track(id,(m['title']??'Без названия').toString(),
       u is Map ? (u['name']??'Неизвестный исполнитель').toString() : 'Неизвестный исполнитель',
       a is Map ? (a['480x480']??a['150x150']??'').toString() : '',
-      'https://discoveryprovider.audius.co/v1/tracks/$id/stream',
+      'https://api.audius.co/v1/tracks/$id/stream',
       m['duration'] is num ? (m['duration'] as num).toInt() : 0);
   }
   factory Track.saved(Map<String,dynamic> m)=>Track(
@@ -59,10 +59,11 @@ class WaveHome extends StatefulWidget {
   const WaveHome({super.key});
   @override State<WaveHome> createState()=>_WaveHomeState();
 }
-class _WaveHomeState extends State<WaveHome> with SingleTickerProviderStateMixin {
+class _WaveHomeState extends State<WaveHome> with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   final q=TextEditingController(), audio=AudioPlayer(), picker=ImagePicker();
   late final AnimationController vinylController;
-  List<Track> found=[], saved=[];
+  List<Track> found=[], saved=[], queue=[];
+  int queueIndex=-1;
   Track? current; VideoPlayerController? wallpaper;
   String wallPath='', profile='Мой профиль', error='';
   double glassStrength=.17, glassBlur=30;
@@ -71,8 +72,10 @@ class _WaveHomeState extends State<WaveHome> with SingleTickerProviderStateMixin
   bool loading=false, playing=false; int tab=0;
 
   @override void initState(){super.initState();
+    WidgetsBinding.instance.addObserver(this);
     vinylController=AnimationController(vsync:this,duration:const Duration(seconds:12));
     audio.playerStateStream.listen((s){if(s.playing){if(!vinylController.isAnimating)vinylController.repeat();}else{vinylController.stop(canceled:false);} if(mounted)setState(()=>playing=s.playing);});
+    audio.processingStateStream.listen((state){if(state==ProcessingState.completed)_nextTrack();});
     _restore();
   }
   Future<void> _restore() async {
@@ -86,34 +89,23 @@ class _WaveHomeState extends State<WaveHome> with SingleTickerProviderStateMixin
     if(mounted)setState((){});
   }
 
+  @override void didChangeAppLifecycleState(AppLifecycleState state) {
+    final v=wallpaper;
+    if(v==null||!v.value.isInitialized)return;
+    if(state==AppLifecycleState.resumed){if(!v.value.isPlaying)v.play();}
+    else if(state==AppLifecycleState.inactive||state==AppLifecycleState.paused){v.pause();}
+  }
+
   Future<void> _search(String value) async {
     final term=value.trim(); if(term.isEmpty||loading)return;
     FocusScope.of(context).unfocus();
     setState(() { loading=true; error=''; found=<Track>[]; tab=0; });
     try {
-      // Prefer the full-length open-licensed catalog; if it is offline, use Audius.
-      try {
-        final freeUri=Uri.https('api.freetouse.com','/v3/music/tracks/search',
-          {'query':term,'limit':'30','order':'plays','sort':'desc'});
-        final freeResponse=await http.get(freeUri).timeout(const Duration(seconds:12));
-        if(freeResponse.statusCode==200) {
-          final freeBody=jsonDecode(freeResponse.body) as Map<String,dynamic>;
-          final freeTracks=(freeBody['data'] as List? ??[])
-            .where((e)=>(e as Map)['is_premium']!=true)
-            .map((e)=>Track.freeToUse(Map<String,dynamic>.from(e as Map)))
-            .where((t)=>t.id!='ftu:' && t.url.isNotEmpty).toList();
-          if(mounted && freeTracks.isNotEmpty) {
-            setState(() { found=freeTracks; error=''; });
-            return;
-          }
-        }
-      } catch (_) {
-        // A temporary failure in one catalog must not block the backup source.
-      }
-      final uri=Uri.https('discoveryprovider.audius.co','/v1/tracks/search',
+      // Audius provides public read-only search and streaming endpoints.
+      final uri=Uri.https('api.audius.co','/v1/tracks/search',
         {'query':term,'limit':'30','sort_method':'relevant'});
       final r=await http.get(uri).timeout(const Duration(seconds:20));
-      if(r.statusCode!=200)throw HttpException('Музыкальные каталоги временно недоступны (HTTP ${r.statusCode})');
+      if(r.statusCode!=200)throw HttpException('Audius временно недоступен (HTTP ${r.statusCode})');
       final body=jsonDecode(r.body) as Map<String,dynamic>;
       final tracks=(body['data'] as List? ??[])
         .map((e)=>Track.api(Map<String,dynamic>.from(e as Map))).where((t)=>t.id.isNotEmpty).toList();
@@ -132,9 +124,22 @@ class _WaveHomeState extends State<WaveHome> with SingleTickerProviderStateMixin
   Future<void> _play(Track t) async {
     try{
       if(current?.id==t.id){playing?await audio.pause():await audio.play();return;}
-      setState(() { current=t; error=''; });
+      final source=found.any((e)=>e.id==t.id)?found:(saved.any((e)=>e.id==t.id)?saved:[t]);
+      setState(() { queue=List<Track>.from(source); queueIndex=queue.indexWhere((e)=>e.id==t.id); current=t; error=''; });
       await audio.setUrl(t.url); await audio.play();
     }catch(_){if(mounted)setState(()=>error='Не удалось запустить поток. Попробуй другой трек.');}
+  }
+  Future<void> _nextTrack() async {
+    if(queue.isEmpty||queueIndex<0||queueIndex>=queue.length-1)return;
+    queueIndex++; final t=queue[queueIndex];
+    try{setState(()=>current=t);await audio.setUrl(t.url);await audio.play();}
+    catch(_){if(mounted)setState(()=>error='Не удалось включить следующий трек.');}
+  }
+  Future<void> _previousTrack() async {
+    if(queue.isEmpty||queueIndex<=0)return;
+    queueIndex--; final t=queue[queueIndex];
+    try{setState(()=>current=t);await audio.setUrl(t.url);await audio.play();}
+    catch(_){if(mounted)setState(()=>error='Не удалось включить предыдущий трек.');}
   }
   Future<void> _save(Track t) async {
     setState(()=>saved.any((e)=>e.id==t.id)?saved.removeWhere((e)=>e.id==t.id):saved.insert(0,t));
@@ -173,7 +178,7 @@ class _WaveHomeState extends State<WaveHome> with SingleTickerProviderStateMixin
     if(v==null||v.isEmpty)return;final p=await SharedPreferences.getInstance();
     await p.setString('profile',v);if(mounted)setState(()=>profile=v);
   }
-  @override void dispose(){q.dispose();audio.dispose();vinylController.dispose();wallpaper?.dispose();super.dispose();}
+  @override void dispose(){WidgetsBinding.instance.removeObserver(this);q.dispose();audio.dispose();vinylController.dispose();wallpaper?.dispose();super.dispose();}
 
   @override Widget build(BuildContext context)=>Scaffold(
     extendBody:true,backgroundColor:bg,
@@ -278,7 +283,7 @@ class _WaveHomeState extends State<WaveHome> with SingleTickerProviderStateMixin
     const SizedBox(height:12),
     _glass(child:const Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
       Text('МУЗЫКАЛЬНЫЕ ИСТОЧНИКИ',style:TextStyle(color:blue,fontSize:10,letterSpacing:1.5)),
-      SizedBox(height:9),Text('Free To Use — основной каталог полноформатной музыки с открытой лицензией. Если там нет результата, поиск переключается на Audius.',
+      SizedBox(height:9),Text('Поиск и прослушивание через Audius — открытый музыкальный каталог. Доступность отдельных треков зависит от прав и настроек автора.',
         style:TextStyle(color:Colors.white70,height:1.5,fontSize:12)),
     ])),
   ]);
@@ -309,7 +314,9 @@ class _WaveHomeState extends State<WaveHome> with SingleTickerProviderStateMixin
       _cover(current!,43),const SizedBox(width:11),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
         Text(current!.title,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:12,fontWeight:FontWeight.w600)),
         Text(current!.artist,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:10,color:Colors.white60))])),
+      IconButton(onPressed:_previousTrack,icon:const Icon(Icons.skip_previous_rounded)),
       IconButton(onPressed:()async{playing?await audio.pause():await audio.play();},icon:Icon(playing?Icons.pause_rounded:Icons.play_arrow_rounded)),
+      IconButton(onPressed:_nextTrack,icon:const Icon(Icons.skip_next_rounded)),
     ]))));
   void _openPlayer()=>showModalBottomSheet<void>(context:context,isScrollControlled:true,backgroundColor:Colors.transparent,
     builder:(ctx)=>SafeArea(child:Padding(padding:const EdgeInsets.fromLTRB(12,0,12,10),
@@ -337,17 +344,20 @@ class _WaveHomeState extends State<WaveHome> with SingleTickerProviderStateMixin
           final max=dur.inMilliseconds>0?dur.inMilliseconds.toDouble():1.0;
           return Column(children:[Slider(value:pos.inMilliseconds.toDouble().clamp(0,max),max:max,onChanged:(v)=>audio.seek(Duration(milliseconds:v.round()))),
             Row(mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[Text(_time(pos)),Text(_time(dur))])]);}),
-        const SizedBox(height:12),StreamBuilder<PlayerState>(stream:audio.playerStateStream,builder:(ctx,s){
+        const SizedBox(height:12),Row(mainAxisAlignment:MainAxisAlignment.center,children:[
+          IconButton(onPressed:_previousTrack,icon:const Icon(Icons.skip_previous_rounded,size:34)),
+          const SizedBox(width:24),
+          StreamBuilder<PlayerState>(stream:audio.playerStateStream,builder:(ctx,s){
           final on=s.data?.playing??false;return GestureDetector(onTap:()async{on?await audio.pause():await audio.play();},
             child:Container(width:68,height:68,decoration:BoxDecoration(shape:BoxShape.circle,gradient:const LinearGradient(colors:[blue,violet]),
               boxShadow:[BoxShadow(color:blue.withValues(alpha:.22),blurRadius:28)]),
               child:Icon(on?Icons.pause_rounded:Icons.play_arrow_rounded,color:bg,size:35)));}),
+          const SizedBox(width:24),IconButton(onPressed:_nextTrack,icon:const Icon(Icons.skip_next_rounded,size:34)),
+        ]),
         const SizedBox(height:14),
-        if(current!.id.startsWith('ftu:'))
-          TextButton.icon(onPressed:()=>launchUrl(Uri.parse('https://freetouse.com')),
-            icon:const Icon(Icons.open_in_new,size:13),label:const Text('Free To Use • лицензия и авторство',style:TextStyle(fontSize:10)),
-            style:TextButton.styleFrom(foregroundColor:Colors.white54))
-        else const Text('Потоковое воспроизведение • Audius',style:TextStyle(color:Colors.white38,fontSize:10)),
+        TextButton.icon(onPressed:()=>launchUrl(Uri.parse('https://audius.co')),
+          icon:const Icon(Icons.open_in_new,size:13),label:const Text('Музыкальный каталог • Audius',style:TextStyle(fontSize:10)),
+          style:TextButton.styleFrom(foregroundColor:Colors.white54)),
       ])))));
   Widget _cover(Track t,double size) {
     final art=ClipRRect(borderRadius:BorderRadius.circular(13),child:t.cover.isEmpty
