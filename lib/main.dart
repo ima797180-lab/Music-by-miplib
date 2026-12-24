@@ -89,7 +89,7 @@ class _WaveHomeState extends State<WaveHome> with SingleTickerProviderStateMixin
   Future<void> _search(String value) async {
     final term=value.trim(); if(term.isEmpty||loading)return;
     FocusScope.of(context).unfocus();
-    setState(()=>{loading=true,error='',found=<Track>[],tab=0});
+    setState(() { loading=true; error=''; found=<Track>[]; tab=0; });
     try {
       // Prefer the full-length open-licensed catalog; if it is offline, use Audius.
       try {
@@ -103,7 +103,7 @@ class _WaveHomeState extends State<WaveHome> with SingleTickerProviderStateMixin
             .map((e)=>Track.freeToUse(Map<String,dynamic>.from(e as Map)))
             .where((t)=>t.id!='ftu:' && t.url.isNotEmpty).toList();
           if(mounted && freeTracks.isNotEmpty) {
-            setState(()=>{found=freeTracks,error=''});
+            setState(() { found=freeTracks; error=''; });
             return;
           }
         }
@@ -117,7 +117,7 @@ class _WaveHomeState extends State<WaveHome> with SingleTickerProviderStateMixin
       final body=jsonDecode(r.body) as Map<String,dynamic>;
       final tracks=(body['data'] as List? ??[])
         .map((e)=>Track.api(Map<String,dynamic>.from(e as Map))).where((t)=>t.id.isNotEmpty).toList();
-      if(mounted)setState(()=>{found=tracks,error:tracks.isEmpty?'Ничего не найдено. Попробуй другой запрос.':''});
+      if(mounted)setState(() { found=tracks; error=tracks.isEmpty?'Ничего не найдено. Попробуй другой запрос.':''; });
     } on SocketException {if(mounted)setState(()=>error='Нет соединения. Проверь интернет.');}
     on HttpException catch(e) {if(mounted)setState(()=>error=e.message);}
     catch(_) {if(mounted)setState(()=>error='Музыкальный каталог сейчас недоступен. Попробуй ещё раз.');}
@@ -132,7 +132,7 @@ class _WaveHomeState extends State<WaveHome> with SingleTickerProviderStateMixin
   Future<void> _play(Track t) async {
     try{
       if(current?.id==t.id){playing?await audio.pause():await audio.play();return;}
-      setState(()=>{current=t,error=''});
+      setState(() { current=t; error=''; });
       await audio.setUrl(t.url); await audio.play();
     }catch(_){if(mounted)setState(()=>error='Не удалось запустить поток. Попробуй другой трек.');}
   }
@@ -156,13 +156,13 @@ class _WaveHomeState extends State<WaveHome> with SingleTickerProviderStateMixin
     try{
       await next.initialize();await next.setLooping(true);await next.setVolume(0);await next.play();
       final old=wallpaper;if(!mounted){await next.dispose();return;}
-      setState(()=>{wallpaper=next,wallPath=path});await old?.dispose();
+      setState(() { wallpaper=next; wallPath=path; });await old?.dispose();
       if(save){final p=await SharedPreferences.getInstance();await p.setString('wallpaper',path);}
     }catch(_){await next.dispose();rethrow;}
   }
   Future<void> _clearWall() async {
     final p=await SharedPreferences.getInstance();await p.remove('wallpaper');
-    await wallpaper?.dispose();if(mounted)setState(()=>{wallpaper=null,wallPath=''});
+    await wallpaper?.dispose();if(mounted)setState(() { wallpaper=null; wallPath=''; });
   }
   Future<void> _rename() async {
     final c=TextEditingController(text:profile);
