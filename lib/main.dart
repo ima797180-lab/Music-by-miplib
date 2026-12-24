@@ -506,7 +506,7 @@ class _WaveHomeState extends State<WaveHome> with SingleTickerProviderStateMixin
     return ClipRRect(
       borderRadius:r,
       child:BackdropFilter(
-        filter:ImageFilter.blur(sigmaX:glassBlur.clamp(18,42),sigmaY:glassBlur.clamp(18,42)),
+        filter:ImageFilter.blur(sigmaX:glassBlur.clamp(18,42).toDouble(),sigmaY:glassBlur.clamp(18,42).toDouble()),
         child:Container(
           decoration:BoxDecoration(
             borderRadius:r,
