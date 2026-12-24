@@ -187,7 +187,7 @@ class _WaveHomeState extends State<WaveHome> with SingleTickerProviderStateMixin
     extendBody:true,backgroundColor:bg,
     body:Stack(fit:StackFit.expand,children:[
       _background(),const Positioned.fill(child:IgnorePointer(child:_Glow())),
-      ColoredBox(color:Colors.black.withValues(alpha:.24)),
+      ColoredBox(color:Colors.black.withValues(alpha:.08)),
       SafeArea(bottom:false,child:Column(children:[
         Padding(padding:const EdgeInsets.fromLTRB(22,12,22,10),child:Row(children:[
           const Text('my wave',style:TextStyle(fontSize:24,fontWeight:FontWeight.w700,letterSpacing:-1)),
@@ -216,25 +216,56 @@ class _WaveHomeState extends State<WaveHome> with SingleTickerProviderStateMixin
   }
   Widget _page()=>tab==0?_discover():tab==1?_library():tab==2?_profilePage():_settings();
 
-  Widget _discover()=>ListView(padding:const EdgeInsets.fromLTRB(20,18,20,24),children:[
-    const Text('Найди свой звук',style:TextStyle(fontSize:30,height:1.1,fontWeight:FontWeight.w700,letterSpacing:-1.2)),
-    const SizedBox(height:8),Text('Поиск и прослушивание в одном месте',style:TextStyle(color:Colors.white.withValues(alpha:.6),fontSize:13)),
-    const SizedBox(height:22),
-    _glass(radius:22,padding:const EdgeInsets.fromLTRB(14,2,5,2),child:Row(children:[
-      Icon(Icons.search,color:Colors.white.withValues(alpha:.7)),const SizedBox(width:10),
+  Widget _discover()=>ListView(padding:const EdgeInsets.fromLTRB(22,22,22,28),children:[
+    Row(children:[
+      Text('LISTEN NOW',style:TextStyle(fontSize:10,letterSpacing:2.8,fontWeight:FontWeight.w700,color:blue.withValues(alpha:.9))),
+      const Spacer(),
+      Container(width:7,height:7,decoration:BoxDecoration(shape:BoxShape.circle,color:const Color(0xFF8FE5C0),boxShadow:[BoxShadow(color:const Color(0xFF8FE5C0).withValues(alpha:.65),blurRadius:10)])),
+      const SizedBox(width:7),const Text('ONLINE',style:TextStyle(fontSize:9,letterSpacing:1.8,color:Colors.white54)),
+    ]),
+    const SizedBox(height:19),
+    const Text('Find your\nfrequency.',style:TextStyle(fontSize:37,height:1.02,fontWeight:FontWeight.w700,letterSpacing:-1.8)),
+    const SizedBox(height:10),
+    Text('Музыка, которая звучит именно так, как ты хочешь.',style:TextStyle(color:Colors.white.withValues(alpha:.62),fontSize:13,height:1.45)),
+    const SizedBox(height:25),
+    _glass(radius:24,padding:const EdgeInsets.fromLTRB(16,3,7,3),child:Row(children:[
+      Icon(Icons.search_rounded,color:Colors.white.withValues(alpha:.78),size:22),const SizedBox(width:12),
       Expanded(child:TextField(controller:q,textInputAction:TextInputAction.search,onSubmitted:_search,
-        decoration:InputDecoration(hintText:'Трек или исполнитель',hintStyle:TextStyle(color:Colors.white.withValues(alpha:.4)),border:InputBorder.none))),
-      IconButton(onPressed:loading?null:()=>_search(q.text),
-        icon:loading?const SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2)):const Icon(Icons.arrow_forward_rounded)),
+        style:const TextStyle(fontSize:14),decoration:InputDecoration(hintText:'Трек или исполнитель',hintStyle:TextStyle(color:Colors.white38,fontSize:14),border:InputBorder.none))),
+      GestureDetector(onTap:loading?null:()=>_search(q.text),child:Container(width:43,height:43,decoration:BoxDecoration(
+        shape:BoxShape.circle,gradient:LinearGradient(colors:[blue.withValues(alpha:.95),const Color(0xFFC8A6FF).withValues(alpha:.85)]),
+        boxShadow:[BoxShadow(color:blue.withValues(alpha:.22),blurRadius:18)]),
+        child:Center(child:loading?const SizedBox(width:17,height:17,child:CircularProgressIndicator(strokeWidth:2,color:bg)):const Icon(Icons.arrow_forward_rounded,color:bg,size:21)))),
     ])),
-    const SizedBox(height:23),
-    if(found.isEmpty&&!loading&&error.isEmpty)_welcome(),
-    if(error.isNotEmpty)Padding(padding:const EdgeInsets.symmetric(vertical:18),child:Text(error,style:const TextStyle(color:Color(0xFFFFB4AB)))),
-    if(found.isNotEmpty)Row(children:[const Text('Результаты',style:TextStyle(fontSize:19,fontWeight:FontWeight.w700)),
-      const Spacer(),Text('${found.length} треков',style:const TextStyle(color:Colors.white54,fontSize:11))]),
-    const SizedBox(height:12),...found.map(_trackTile),
+    const SizedBox(height:27),
+    if(found.isEmpty&&!loading&&error.isEmpty)...[
+      Row(children:[const Text('MOODS',style:TextStyle(fontSize:10,letterSpacing:2.2,color:Colors.white54,fontWeight:FontWeight.w600)),const Spacer(),Text('CHOOSE A VIBE',style:TextStyle(fontSize:9,letterSpacing:1.5,color:blue.withValues(alpha:.75)))]),
+      const SizedBox(height:13),
+      Wrap(spacing:9,runSpacing:9,children:[
+        _moodChip('lofi',Icons.nightlight_round),_moodChip('phonk',Icons.bolt_rounded),
+        _moodChip('indie',Icons.waves_rounded),_moodChip('electronic',Icons.graphic_eq_rounded),
+      ]),
+      const SizedBox(height:27),
+      _glass(radius:24,padding:const EdgeInsets.all(17),child:Row(children:[
+        Container(width:44,height:44,decoration:BoxDecoration(shape:BoxShape.circle,color:blue.withValues(alpha:.10),border:Border.all(color:blue.withValues(alpha:.25))),
+          child:const Icon(Icons.equalizer_rounded,color:blue,size:23)),
+        const SizedBox(width:14),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          const Text('Your sound space',style:TextStyle(fontSize:15,fontWeight:FontWeight.w600)),
+          const SizedBox(height:4),Text('Найди трек — он начнёт играть здесь, без переходов на сайты.',style:TextStyle(fontSize:11,color:Colors.white.withValues(alpha:.58),height:1.4)),
+        ])),
+      ])),
+    ],
+    if(error.isNotEmpty)Padding(padding:const EdgeInsets.symmetric(vertical:16),child:_glass(radius:16,child:Text(error,style:const TextStyle(color:Color(0xFFFFB4AB),fontSize:12)))),
+    if(found.isNotEmpty)...[
+      Row(children:[const Text('Результаты поиска',style:TextStyle(fontSize:20,fontWeight:FontWeight.w700,letterSpacing:-.5)),const Spacer(),Text('${found.length} треков',style:const TextStyle(color:Colors.white54,fontSize:11))]),
+      const SizedBox(height:14),...found.map(_trackTile),
+    ],
   ]);
 
+  Widget _moodChip(String label,IconData icon)=>GestureDetector(onTap:(){q.text=label;_search(label);},
+    child:_glass(radius:22,padding:const EdgeInsets.symmetric(horizontal:14,vertical:10),child:Row(mainAxisSize:MainAxisSize.min,children:[
+      Icon(icon,size:15,color:blue),const SizedBox(width:7),Text(label,style:const TextStyle(fontSize:12,fontWeight:FontWeight.w500)),
+    ])));
   Widget _welcome()=>Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
     _glass(radius:26,padding:const EdgeInsets.all(20),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
       const Icon(Icons.graphic_eq_rounded,size:30,color:blue),const SizedBox(height:18),
@@ -470,91 +501,51 @@ class _WaveHomeState extends State<WaveHome> with SingleTickerProviderStateMixin
     required Widget child,
     EdgeInsetsGeometry padding = const EdgeInsets.all(14),
     double radius = 22,
-  }) => ClipRRect(
-    borderRadius: BorderRadius.circular(radius),
-    child: BackdropFilter(
-      filter: ImageFilter.blur(sigmaX: glassBlur, sigmaY: glassBlur),
-      child: Stack(
-        children: [
-          // A clear, cool-tinted lens: the background remains visible underneath.
-          Positioned.fill(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    Colors.white.withValues(alpha: glassStrength * .72),
-                    const Color(0xFFB8DFFF).withValues(alpha: glassStrength * .24),
-                    const Color(0xFFB58BFF).withValues(alpha: glassStrength * .18),
-                    Colors.white.withValues(alpha: glassStrength * .10),
-                  ],
-                  stops: const [0, .30, .72, 1],
-                ),
-              ),
+  }) {
+    final r=BorderRadius.circular(radius);
+    return ClipRRect(
+      borderRadius:r,
+      child:BackdropFilter(
+        filter:ImageFilter.blur(sigmaX:glassBlur.clamp(18,42),sigmaY:glassBlur.clamp(18,42)),
+        child:Container(
+          decoration:BoxDecoration(
+            borderRadius:r,
+            gradient:LinearGradient(
+              begin:Alignment.topLeft,end:Alignment.bottomRight,
+              colors:[
+                Colors.white.withValues(alpha:.115),
+                const Color(0xFFB9DFFF).withValues(alpha:.045),
+                const Color(0xFFB58BFF).withValues(alpha:.035),
+                const Color(0xFF10131D).withValues(alpha:.22),
+              ],
+              stops:const [0,.28,.68,1],
             ),
+            border:Border.all(color:Colors.white.withValues(alpha:.23),width:1),
+            boxShadow:[
+              BoxShadow(color:Colors.black.withValues(alpha:.24),blurRadius:28,offset:const Offset(0,12)),
+              BoxShadow(color:blue.withValues(alpha:.075),blurRadius:24,spreadRadius:-8),
+            ],
           ),
-          // Soft reflected light and the fine bright edge seen on Liquid Glass.
-          Positioned.fill(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    Colors.white.withValues(alpha: .19),
-                    Colors.white.withValues(alpha: .025),
-                    Colors.black.withValues(alpha: .10),
-                  ],
-                  stops: const [0, .16, 1],
-                ),
-                borderRadius: BorderRadius.circular(radius),
-                border: Border.all(
-                  color: Colors.white.withValues(alpha: .30),
-                  width: 1,
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: .25),
-                    blurRadius: 28,
-                    offset: const Offset(0, 10),
-                  ),
-                  BoxShadow(
-                    color: const Color(0xFFB8DFFF).withValues(alpha: .07),
-                    blurRadius: 22,
-                    spreadRadius: -5,
-                  ),
-                ],
-              ),
-            ),
-          ),
-          // Narrow top rim catches light; the lower rim gives the glass depth.
-          Positioned(
-            left: radius * .65,
-            right: radius * .65,
-            top: 1,
-            child: IgnorePointer(
-              child: Container(
-                height: 1,
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [
-                      Colors.white.withValues(alpha: 0),
-                      Colors.white.withValues(alpha: .68),
-                      Colors.white.withValues(alpha: .12),
-                      Colors.white.withValues(alpha: 0),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-          Padding(padding: padding, child: child),
-        ],
+          child:Stack(children:[
+            Positioned.fill(child:IgnorePointer(child:DecoratedBox(decoration:BoxDecoration(
+              borderRadius:r,
+              gradient:LinearGradient(begin:Alignment.topCenter,end:Alignment.bottomCenter,
+                colors:[Colors.white.withValues(alpha:.17),Colors.white.withValues(alpha:.018),Colors.black.withValues(alpha:.13)],
+                stops:const [0,.12,1]),
+            )))),
+            Positioned(left:radius*.7,right:radius*.7,top:0,child:IgnorePointer(child:Container(height:1.2,
+              decoration:BoxDecoration(gradient:LinearGradient(colors:[
+                Colors.transparent,Colors.white.withValues(alpha:.78),const Color(0xFFB8DFFF).withValues(alpha:.30),Colors.transparent,
+              ]))))),
+            Positioned(left:0,right:0,top:1,child:IgnorePointer(child:Container(height:22,
+              decoration:BoxDecoration(gradient:LinearGradient(begin:Alignment.topCenter,end:Alignment.bottomCenter,
+                colors:[Colors.white.withValues(alpha:.045),Colors.transparent]))))),
+            Padding(padding:padding,child:child),
+          ]),
+        ),
       ),
-    ),
-  );
-
+    );
+  }
   Widget _liquidPlayButton(bool on) => ClipOval(
     child: BackdropFilter(
       filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
