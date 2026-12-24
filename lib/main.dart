@@ -91,15 +91,24 @@ class _WaveHomeState extends State<WaveHome> with SingleTickerProviderStateMixin
     FocusScope.of(context).unfocus();
     setState(()=>{loading=true,error='',found=<Track>[],tab=0});
     try {
-      final freeUri=Uri.https('api.freetouse.com','/v3/music/tracks/search',
-        {'query':term,'limit':'30','order':'plays','sort':'desc'});
-      final freeResponse=await http.get(freeUri).timeout(const Duration(seconds:18));
-      if(freeResponse.statusCode==200) {
-        final body=jsonDecode(freeResponse.body) as Map<String,dynamic>;
-        final tracks=(body['data'] as List? ??[])
-          .map((e)=>Track.freeToUse(Map<String,dynamic>.from(e as Map)))
-          .where((t)=>t.id!='ftu:' && t.url.isNotEmpty).toList();
-        if(mounted && tracks.isNotEmpty) {setState(()=>{found=tracks,error=''});return;}
+      // Prefer the full-length open-licensed catalog; if it is offline, use Audius.
+      try {
+        final freeUri=Uri.https('api.freetouse.com','/v3/music/tracks/search',
+          {'query':term,'limit':'30','order':'plays','sort':'desc'});
+        final freeResponse=await http.get(freeUri).timeout(const Duration(seconds:12));
+        if(freeResponse.statusCode==200) {
+          final freeBody=jsonDecode(freeResponse.body) as Map<String,dynamic>;
+          final freeTracks=(freeBody['data'] as List? ??[])
+            .where((e)=>(e as Map)['is_premium']!=true)
+            .map((e)=>Track.freeToUse(Map<String,dynamic>.from(e as Map)))
+            .where((t)=>t.id!='ftu:' && t.url.isNotEmpty).toList();
+          if(mounted && freeTracks.isNotEmpty) {
+            setState(()=>{found=freeTracks,error=''});
+            return;
+          }
+        }
+      } catch (_) {
+        // A temporary failure in one catalog must not block the backup source.
       }
       final uri=Uri.https('discoveryprovider.audius.co','/v1/tracks/search',
         {'query':term,'limit':'30','sort_method':'relevant'});
@@ -308,7 +317,21 @@ class _WaveHomeState extends State<WaveHome> with SingleTickerProviderStateMixin
         Container(width:38,height:4,decoration:BoxDecoration(color:Colors.white38,borderRadius:BorderRadius.circular(4))),
         const SizedBox(height:24),_cover(current!,MediaQuery.of(ctx).size.width*.62),const SizedBox(height:22),
         Text(current!.title,textAlign:TextAlign.center,maxLines:2,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:21,fontWeight:FontWeight.w700)),
-        const SizedBox(height:7),Text(current!.artist,style:const TextStyle(color:Colors.white60)),const SizedBox(height:18),
+        const SizedBox(height:7),Text(current!.artist,style:const TextStyle(color:Colors.white60)),
+        const SizedBox(height:17),
+        StreamBuilder<Duration>(stream:audio.positionStream,builder:(ctx,snap){
+          final beat=(snap.data?.inMilliseconds??0)~/140;
+          return Row(mainAxisAlignment:MainAxisAlignment.center,crossAxisAlignment:CrossAxisAlignment.center,
+            children:List.generate(25,(i){
+              final h=playing?5+((i*11+beat*7)%23):4.0;
+              return AnimatedContainer(duration:Duration(milliseconds:animationsEnabled?220:0),
+                curve:Curves.easeOutCubic,width:3,height:h.toDouble(),
+                margin:const EdgeInsets.symmetric(horizontal:2),
+                decoration:BoxDecoration(borderRadius:BorderRadius.circular(9),
+                  gradient:const LinearGradient(begin:Alignment.topCenter,end:Alignment.bottomCenter,colors:[blue,violet])));
+            }));
+        }),
+        const SizedBox(height:18),
         StreamBuilder<Duration>(stream:audio.positionStream,builder:(ctx,s){
           final pos=s.data??Duration.zero,dur=audio.duration??Duration(seconds:current!.duration>0?current!.duration:1);
           final max=dur.inMilliseconds>0?dur.inMilliseconds.toDouble():1.0;
